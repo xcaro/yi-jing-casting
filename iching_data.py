@@ -1,0 +1,67 @@
+"""Dữ liệu tĩnh"""
+
+TRIGRAMS = {
+    "Khảm": 2, "Khôn": 0, "Chấn": 1, "Tốn": 6,
+    "Càn": 7, "Đoài": 3, "Cấn": 4, "Ly": 5,
+}
+TRIGRAM_BY_BITS = {value: name for name, value in TRIGRAMS.items()}
+TRIGRAM_HAN = {
+    "Càn": "乾", "Đoài": "兌", "Ly": "離", "Chấn": "震",
+    "Tốn": "巽", "Khảm": "坎", "Cấn": "艮", "Khôn": "坤",
+}
+
+HEX_NAMES = {
+    ("Càn", "Càn"): ("Càn vi Thiên", "乾為天"), ("Càn", "Đoài"): ("Thiên Trạch Lý", "天澤履"), ("Càn", "Ly"): ("Thiên Hỏa Đồng Nhân", "天火同人"), ("Càn", "Chấn"): ("Thiên Lôi Vô Vọng", "天雷無妄"), ("Càn", "Tốn"): ("Thiên Phong Cấu", "天風姤"), ("Càn", "Khảm"): ("Thiên Thủy Tụng", "天水訟"), ("Càn", "Cấn"): ("Thiên Sơn Độn", "天山遯"), ("Càn", "Khôn"): ("Thiên Địa Bĩ", "天地否"),
+    ("Đoài", "Càn"): ("Trạch Thiên Quải", "澤天夬"), ("Đoài", "Đoài"): ("Đoài vi Trạch", "兌為澤"), ("Đoài", "Ly"): ("Trạch Hỏa Cách", "澤火革"), ("Đoài", "Chấn"): ("Trạch Lôi Tùy", "澤雷隨"), ("Đoài", "Tốn"): ("Trạch Phong Đại Quá", "澤風大過"), ("Đoài", "Khảm"): ("Trạch Thủy Khốn", "澤水困"), ("Đoài", "Cấn"): ("Trạch Sơn Hàm", "澤山咸"), ("Đoài", "Khôn"): ("Trạch Địa Tụy", "澤地萃"),
+    ("Ly", "Càn"): ("Hỏa Thiên Đại Hữu", "火天大有"), ("Ly", "Đoài"): ("Hỏa Trạch Khuê", "火澤睽"), ("Ly", "Ly"): ("Ly vi Hỏa", "離為火"), ("Ly", "Chấn"): ("Hỏa Lôi Phệ Hạp", "火雷噬嗑"), ("Ly", "Tốn"): ("Hỏa Phong Đỉnh", "火風鼎"), ("Ly", "Khảm"): ("Hỏa Thủy Vị Tế", "火水未濟"), ("Ly", "Cấn"): ("Hỏa Sơn Lữ", "火山旅"), ("Ly", "Khôn"): ("Hỏa Địa Tấn", "火地晉"),
+    ("Chấn", "Càn"): ("Lôi Thiên Đại Tráng", "雷天大壯"), ("Chấn", "Đoài"): ("Lôi Trạch Quy Muội", "雷澤歸妹"), ("Chấn", "Ly"): ("Lôi Hỏa Phong", "雷火豐"), ("Chấn", "Chấn"): ("Chấn vi Lôi", "震為雷"), ("Chấn", "Tốn"): ("Lôi Phong Hằng", "雷風恆"), ("Chấn", "Khảm"): ("Lôi Thủy Giải", "雷水解"), ("Chấn", "Cấn"): ("Lôi Sơn Tiểu Quá", "雷山小過"), ("Chấn", "Khôn"): ("Lôi Địa Dự", "雷地豫"),
+    ("Tốn", "Càn"): ("Phong Thiên Tiểu Súc", "風天小畜"), ("Tốn", "Đoài"): ("Phong Trạch Trung Phu", "風澤中孚"), ("Tốn", "Ly"): ("Phong Hỏa Gia Nhân", "風火家人"), ("Tốn", "Chấn"): ("Phong Lôi Ích", "風雷益"), ("Tốn", "Tốn"): ("Tốn vi Phong", "巽為風"), ("Tốn", "Khảm"): ("Phong Thủy Hoán", "風水渙"), ("Tốn", "Cấn"): ("Phong Sơn Tiệm", "風山漸"), ("Tốn", "Khôn"): ("Phong Địa Quan", "風地觀"),
+    ("Khảm", "Càn"): ("Thủy Thiên Nhu", "水天需"), ("Khảm", "Đoài"): ("Thủy Trạch Tiết", "水澤節"), ("Khảm", "Ly"): ("Thủy Hỏa Ký Tế", "水火既濟"), ("Khảm", "Chấn"): ("Thủy Lôi Truân", "水雷屯"), ("Khảm", "Tốn"): ("Thủy Phong Tỉnh", "水風井"), ("Khảm", "Khảm"): ("Khảm vi Thủy", "坎為水"), ("Khảm", "Cấn"): ("Thủy Sơn Kiển", "水山蹇"), ("Khảm", "Khôn"): ("Thủy Địa Tỷ", "水地比"),
+    ("Cấn", "Càn"): ("Sơn Thiên Đại Súc", "山天大畜"), ("Cấn", "Đoài"): ("Sơn Trạch Tổn", "山澤損"), ("Cấn", "Ly"): ("Sơn Hỏa Bí", "山火賁"), ("Cấn", "Chấn"): ("Sơn Lôi Di", "山雷頤"), ("Cấn", "Tốn"): ("Sơn Phong Cổ", "山風蠱"), ("Cấn", "Khảm"): ("Sơn Thủy Mông", "山水蒙"), ("Cấn", "Cấn"): ("Cấn vi Sơn", "艮為山"), ("Cấn", "Khôn"): ("Sơn Địa Bác", "山地剝"),
+    ("Khôn", "Càn"): ("Địa Thiên Thái", "地天泰"), ("Khôn", "Đoài"): ("Địa Trạch Lâm", "地澤臨"), ("Khôn", "Ly"): ("Địa Hỏa Minh Di", "地火明夷"), ("Khôn", "Chấn"): ("Địa Lôi Dự", "雷地豫"), ("Khôn", "Tốn"): ("Địa Phong Thăng", "地風升"), ("Khôn", "Khảm"): ("Địa Thủy Sư", "地水師"), ("Khôn", "Cấn"): ("Địa Sơn Khiêm", "地山謙"), ("Khôn", "Khôn"): ("Khôn vi Địa", "坤為地"),
+}
+
+PALACES = ["Càn", "Khảm", "Cấn", "Chấn", "Tốn", "Ly", "Khôn", "Đoài"]
+PALACE_ELEMENT = {"Càn": "Kim", "Đoài": "Kim", "Ly": "Hỏa", "Chấn": "Mộc", "Tốn": "Mộc", "Khảm": "Thủy", "Cấn": "Thổ", "Khôn": "Thổ"}
+PALACE_RANK_NAMES = ["Bản cung", "Nhất thế", "Nhị thế", "Tam thế", "Tứ thế", "Ngũ thế", "Du hồn", "Quy hồn"]
+NAJIA_BRANCHES = {
+    "Càn": ["Tý", "Dần", "Thìn", "Ngọ", "Thân", "Tuất"], "Khảm": ["Dần", "Thìn", "Ngọ", "Thân", "Tuất", "Tý"], "Cấn": ["Thìn", "Ngọ", "Thân", "Tuất", "Tý", "Dần"], "Chấn": ["Tý", "Dần", "Thìn", "Ngọ", "Thân", "Tuất"],
+    "Tốn": ["Sửu", "Hợi", "Dậu", "Mùi", "Tỵ", "Mão"], "Ly": ["Mão", "Sửu", "Hợi", "Dậu", "Mùi", "Tỵ"], "Khôn": ["Mùi", "Tỵ", "Mão", "Sửu", "Hợi", "Dậu"], "Đoài": ["Tỵ", "Mão", "Sửu", "Hợi", "Dậu", "Mùi"],
+}
+NAJIA_STEMS = {"Càn": ("Giáp", "Nhâm"), "Khảm": ("Mậu", "Mậu"), "Cấn": ("Bính", "Bính"), "Chấn": ("Canh", "Canh"), "Tốn": ("Tân", "Tân"), "Ly": ("Kỷ", "Kỷ"), "Khôn": ("Ất", "Quý"), "Đoài": ("Đinh", "Đinh")}
+BRANCH_ELEMENT = {"Tý": "Thủy", "Sửu": "Thổ", "Dần": "Mộc", "Mão": "Mộc", "Thìn": "Thổ", "Tỵ": "Hỏa", "Ngọ": "Hỏa", "Mùi": "Thổ", "Thân": "Kim", "Dậu": "Kim", "Tuất": "Thổ", "Hợi": "Thủy"}
+BRANCH_INDEX = {"Tý": 0, "Sửu": 1, "Dần": 2, "Mão": 3, "Thìn": 4, "Tỵ": 5, "Ngọ": 6, "Mùi": 7, "Thân": 8, "Dậu": 9, "Tuất": 10, "Hợi": 11}
+STEMS = ["Giáp", "Ất", "Bính", "Đinh", "Mậu", "Kỷ", "Canh", "Tân", "Nhâm", "Quý"]
+BRANCHES = ["Tý", "Sửu", "Dần", "Mão", "Thìn", "Tỵ", "Ngọ", "Mùi", "Thân", "Dậu", "Tuất", "Hợi"]
+ELEMENT_GENERATES = {"Mộc": "Hỏa", "Hỏa": "Thổ", "Thổ": "Kim", "Kim": "Thủy", "Thủy": "Mộc"}
+ELEMENT_CONTROLS = {"Mộc": "Thổ", "Thổ": "Thủy", "Thủy": "Hỏa", "Hỏa": "Kim", "Kim": "Mộc"}
+SIX_GODS_BY_STEM = {"Giáp": "Thanh Long", "Ất": "Thanh Long", "Bính": "Chu Tước", "Đinh": "Chu Tước", "Mậu": "Câu Trần", "Kỷ": "Đằng Xà", "Canh": "Bạch Hổ", "Tân": "Bạch Hổ", "Nhâm": "Huyền Vũ", "Quý": "Huyền Vũ"}
+SIX_GODS_ORDER = ["Thanh Long", "Chu Tước", "Câu Trần", "Đằng Xà", "Bạch Hổ", "Huyền Vũ"]
+
+
+def make_palace_map():
+    result = {}
+    for palace in PALACES:
+        pure_trigram = TRIGRAMS[palace]
+        bits = pure_trigram | (pure_trigram << 3)
+        sequence = [bits]
+        for position in range(5):
+            bits ^= 1 << position
+            sequence.append(bits)
+        bits ^= 1 << 3
+        sequence.append(bits)
+        bits ^= 0b111
+        sequence.append(bits)
+        for rank, value in enumerate(sequence, start=1):
+            lower, upper = TRIGRAM_BY_BITS[value & 7], TRIGRAM_BY_BITS[(value >> 3) & 7]
+            result[value] = {"palace": palace, "rank": rank, "rank_name": PALACE_RANK_NAMES[rank - 1], "name_vi": HEX_NAMES[(upper, lower)][0], "name_han": HEX_NAMES[(upper, lower)][1], "upper": upper, "lower": lower}
+    return result
+
+
+PALACE_MAP = make_palace_map()
+
+KING_WEN = {"乾為天": 1, "坤為地": 2, "水雷屯": 3, "山水蒙": 4, "水天需": 5, "天水訟": 6, "地水師": 7, "水地比": 8, "風天小畜": 9, "天澤履": 10, "地天泰": 11, "天地否": 12, "天火同人": 13, "火天大有": 14, "地山謙": 15, "雷地豫": 16, "澤雷隨": 17, "山風蠱": 18, "地澤臨": 19, "風地觀": 20, "火雷噬嗑": 21, "山火賁": 22, "山地剝": 23, "地雷復": 24, "天雷無妄": 25, "山天大畜": 26, "山雷頤": 27, "澤風大過": 28, "坎為水": 29, "離為火": 30, "澤山咸": 31, "雷風恆": 32, "天山遯": 33, "雷天大壯": 34, "火地晉": 35, "地火明夷": 36, "風火家人": 37, "火澤睽": 38, "水山蹇": 39, "雷水解": 40, "山澤損": 41, "風雷益": 42, "澤天夬": 43, "天風姤": 44, "澤地萃": 45, "地風升": 46, "澤水困": 47, "水風井": 48, "澤火革": 49, "火風鼎": 50, "震為雷": 51, "艮為山": 52, "風山漸": 53, "雷澤歸妹": 54, "雷火豐": 55, "火山旅": 56, "巽為風": 57, "兌為澤": 58, "風水渙": 59, "水澤節": 60, "風澤中孚": 61, "雷山小過": 62, "水火既濟": 63, "火水未濟": 64}
+
+
+def king_wen_number(han_name):
+    return KING_WEN.get(han_name, "?")

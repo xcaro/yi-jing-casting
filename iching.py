@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+import argparse
+from datetime import datetime
+
+from six_lines import cast_line
+from report import print_report
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Gieo Tam Tiền 3 đồng xu × 6 hào và lập bảng Lục Hào."
+    )
+    parser.add_argument(
+        "--time",
+        help="Thời điểm YYYY-MM-DD HH:MM:SS+07:00. Nếu bỏ trống, dùng thời gian hiện tại.",
+    )
+    args = parser.parse_args()
+    dt = datetime.fromisoformat(args.time) if args.time else datetime.now().astimezone()
+
+    lines = []
+    print("GIEO HÀO — SƠ → THƯỢNG")
+    print("-" * 76)
+    for number in range(1, 7):
+        value, coins = cast_line()
+        lines.append(value)
+        faces = " ".join("ngửa" if coin else "sấp" for coin in coins)
+        moving = "  ● động" if value in (6, 9) else ""
+        names = {6: "Lão âm", 7: "Thiếu dương", 8: "Thiếu âm", 9: "Lão dương"}
+        print(f"  Hào {number}  {faces:<18} → {value} · {names[value]}{moving}")
+    print("-" * 76)
+
+    print_report(lines, dt)
+
+
+if __name__ == "__main__":
+    main()

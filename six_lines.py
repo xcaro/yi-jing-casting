@@ -13,6 +13,7 @@ from iching_data import (
     ELEMENT_GENERATES,
     NAJIA_BRANCHES,
     NAJIA_STEMS,
+    PALACE_ELEMENT,
     PALACE_MAP,
     SEASONAL_STATE_RULES,
     SIX_GODS_BY_STEM,
@@ -256,3 +257,12 @@ def build_table(lines, day_stem, palace_element):
             "god": gods[i],
         })
     return rows
+
+
+def build_changed_table(primary_lines, day_stem):
+    """Lập bảng quẻ biến, nhưng giữ cung quẻ chủ làm chuẩn tính Lục thân."""
+    primary_info = hexagram_info(primary_lines)
+    primary_palace_element = PALACE_ELEMENT[primary_info["palace"]]
+    return build_table(
+        transformed_lines(primary_lines), day_stem, primary_palace_element
+    )

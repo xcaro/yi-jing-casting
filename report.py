@@ -2,6 +2,7 @@ from calendar_utils import ganzhi_details_for_timestamp, ganzhi_for_timestamp, g
 from iching_data import PALACE_ELEMENT, TRIGRAM_HAN, king_wen_number
 from six_lines import (
     analyze_table,
+    build_changed_table,
     build_table,
     hexagram_info,
     line_yang,
@@ -28,19 +29,68 @@ def print_hexagram_ascii(lines):
         print(f"    Hào {index + 1}  {symbol}  {value}{moving}")
 
 
+def print_hexagram_metadata(info):
+    shi, ying = palace_world_to_shiying(info["rank"])
+    print(f"  Quẻ số         : {king_wen_number(info['name_han'])}")
+    print(f"  Thượng quái    : {info['upper']} {TRIGRAM_HAN[info['upper']]}")
+    print(f"  Hạ quái        : {info['lower']} {TRIGRAM_HAN[info['lower']]}")
+    print(
+        f"  Cung           : {info['palace']} "
+        f"({PALACE_ELEMENT[info['palace']]}) — {info['rank_name']}"
+    )
+    print(f"  Thế / Ứng      : Hào {shi} / Hào {ying}")
+
+
+def print_six_line_table(title, rows, *, show_statuses=False, show_moving=False):
+    print_section(title)
+    moving_header = f"{'Động':<7}" if show_moving else ""
+    print(
+        f"{'Hào':<5}{'Giá trị':<9}{moving_header}{'Nạp Giáp':<12}"
+        f"{'Ngũ hành':<10}{'Lục thân':<13}{'Thế/Ứng':<9}{'Lục thần'}"
+    )
+    print("-" * REPORT_WIDTH)
+    for row in rows:
+        moving_value = f"{('Có' if row['dong'] else ''):<7}" if show_moving else ""
+        nap_giap = ganzhi_text(row["stem"], row["branch"])
+        print(
+            f"{row['hao']:<5}{row['value']:<9}{moving_value}"
+            f"{nap_giap:<12}{row['element']:<10}{row['luc_than']:<13}"
+            f"{row['than']:<9}{row['god']}"
+        )
+        if show_statuses:
+            print(f"      Nhật–Nguyệt: {' · '.join(row['status_labels'])}")
+    print("-" * REPORT_WIDTH)
+
+
+def print_line_comparison(primary_rows, changed_rows):
+    print_section("ĐỐI CHIẾU HÀO CHỦ → HÀO BIẾN")
+    for primary, changed in zip(primary_rows, changed_rows):
+        marker = "★ ĐỘNG" if primary["dong"] else "· tĩnh"
+        primary_text = (
+            f"{ganzhi_text(primary['stem'], primary['branch'])} · "
+            f"{primary['element']} · {primary['luc_than']}"
+        )
+        changed_text = (
+            f"{ganzhi_text(changed['stem'], changed['branch'])} · "
+            f"{changed['element']} · {changed['luc_than']}"
+        )
+        print(f"  Hào {primary['hao']} [{marker}]: {primary_text} → {changed_text}")
+    print("  ★ chỉ hào Lão âm (6) hoặc Lão dương (9) thực sự phát động.")
+
+
 def print_report(lines, dt, *, day_boundary="zi", day_clash_policy="strength"):
     cal = ganzhi_for_timestamp(dt, day_boundary=day_boundary)
     cal_details = ganzhi_details_for_timestamp(dt, day_boundary=day_boundary)
     info = hexagram_info(lines)
     changed = transformed_lines(lines)
     changed_info = hexagram_info(changed)
-    shi, ying = palace_world_to_shiying(info["rank"])
-    table = analyze_table(
+    primary_table = analyze_table(
         build_table(lines, cal["day"][0], PALACE_ELEMENT[info["palace"]]),
         *cal["day"],
         cal["month"][1],
         policy=day_clash_policy,
     )
+    changed_table = build_changed_table(lines, cal["day"][0])
 
     print("=" * REPORT_WIDTH)
     print("KINH DỊCH — TAM TIỀN LỤC HÀO".center(REPORT_WIDTH))
@@ -57,36 +107,27 @@ def print_report(lines, dt, *, day_boundary="zi", day_clash_policy="strength"):
     print(f"  Đổi ngày lúc   : {boundary_text}")
 
     print_section(f"QUẺ CHỦ — {info['name_vi']} ({info['name_han']})")
-    print(f"  Quẻ số         : {king_wen_number(info['name_han'])}")
-    print(f"  Thượng quái    : {info['upper']} {TRIGRAM_HAN[info['upper']]}")
-    print(f"  Hạ quái        : {info['lower']} {TRIGRAM_HAN[info['lower']]}")
-    print(f"  Cung           : {info['palace']} ({PALACE_ELEMENT[info['palace']]}) — {info['rank_name']}")
-    print(f"  Thế / Ứng      : Hào {shi} / Hào {ying}")
+    print_hexagram_metadata(info)
     print_hexagram_ascii(lines)
 
     print_section(f"QUẺ BIẾN — {changed_info['name_vi']} ({changed_info['name_han']})")
-    print(f"  Quẻ số         : {king_wen_number(changed_info['name_han'])}")
+    print_hexagram_metadata(changed_info)
     print_hexagram_ascii(changed)
 
     moving = [index + 1 for index, value in enumerate(lines) if value in (6, 9)]
     print_section("HÀO ĐỘNG")
     print("  " + (", ".join(f"Hào {number}" for number in moving) if moving else "Không có hào động"))
 
-    print_section("LỤC HÀO — SƠ → THƯỢNG")
-    print(
-        f"{'Hào':<5}{'Giá trị':<9}{'Động':<7}{'Nạp Giáp':<12}"
-        f"{'Ngũ hành':<10}{'Lục thân':<13}{'Thế/Ứng':<9}{'Lục thần'}"
+    print_six_line_table(
+        "LỤC HÀO QUẺ CHỦ — SƠ → THƯỢNG",
+        primary_table,
+        show_statuses=True,
+        show_moving=True,
     )
-    print("-" * REPORT_WIDTH)
-    for row in table:
-        nap_giap = ganzhi_text(row["stem"], row["branch"])
-        print(
-            f"{row['hao']:<5}{row['value']:<9}{('Có' if row['dong'] else ''):<7}"
-            f"{nap_giap:<12}{row['element']:<10}{row['luc_than']:<13}"
-            f"{row['than']:<9}{row['god']}"
-        )
-        print(f"      Nhật–Nguyệt: {' · '.join(row['status_labels'])}")
-    print("-" * REPORT_WIDTH)
+    print_six_line_table("LỤC HÀO QUẺ BIẾN — SƠ → THƯỢNG", changed_table)
+    print("  Lục thân quẻ biến được tính theo ngũ hành cung quẻ chủ: "
+          f"{PALACE_ELEMENT[info['palace']]}.")
+    print_line_comparison(primary_table, changed_table)
 
     print_section("THỜI LỆNH / NHẬT NGUYỆT")
     print(f"  Nhật thần      : {ganzhi_text(*cal['day'])}")

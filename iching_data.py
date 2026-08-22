@@ -35,6 +35,29 @@ STEMS = ["Giáp", "Ất", "Bính", "Đinh", "Mậu", "Kỷ", "Canh", "Tân", "Nh
 BRANCHES = ["Tý", "Sửu", "Dần", "Mão", "Thìn", "Tỵ", "Ngọ", "Mùi", "Thân", "Dậu", "Tuất", "Hợi"]
 ELEMENT_GENERATES = {"Mộc": "Hỏa", "Hỏa": "Thổ", "Thổ": "Kim", "Kim": "Thủy", "Thủy": "Mộc"}
 ELEMENT_CONTROLS = {"Mộc": "Thổ", "Thổ": "Thủy", "Thủy": "Hỏa", "Hỏa": "Kim", "Kim": "Mộc"}
+
+# Các bảng dưới đây là quy tắc tra trực tiếp, được giữ tường minh để có thể
+# kiểm thử độc lập với phần trình bày báo cáo.
+BRANCH_CLASH = {
+    "Tý": "Ngọ", "Ngọ": "Tý", "Sửu": "Mùi", "Mùi": "Sửu",
+    "Dần": "Thân", "Thân": "Dần", "Mão": "Dậu", "Dậu": "Mão",
+    "Thìn": "Tuất", "Tuất": "Thìn", "Tỵ": "Hợi", "Hợi": "Tỵ",
+}
+BRANCH_COMBINE = {
+    "Tý": "Sửu", "Sửu": "Tý", "Dần": "Hợi", "Hợi": "Dần",
+    "Mão": "Tuất", "Tuất": "Mão", "Thìn": "Dậu", "Dậu": "Thìn",
+    "Tỵ": "Thân", "Thân": "Tỵ", "Ngọ": "Mùi", "Mùi": "Ngọ",
+}
+
+# Trạng thái mùa được suy ra từ quan hệ giữa hành tháng (nguồn) và hành hào.
+SEASONAL_STATE_RULES = {
+    "same": "Vượng",
+    "source_generates_line": "Tướng",
+    "line_generates_source": "Hưu",
+    "line_controls_source": "Tù",
+    "source_controls_line": "Tử",
+}
+
 SIX_GODS_BY_STEM = {"Giáp": "Thanh Long", "Ất": "Thanh Long", "Bính": "Chu Tước", "Đinh": "Chu Tước", "Mậu": "Câu Trần", "Kỷ": "Đằng Xà", "Canh": "Bạch Hổ", "Tân": "Bạch Hổ", "Nhâm": "Huyền Vũ", "Quý": "Huyền Vũ"}
 SIX_GODS_ORDER = ["Thanh Long", "Chu Tước", "Câu Trần", "Đằng Xà", "Bạch Hổ", "Huyền Vũ"]
 

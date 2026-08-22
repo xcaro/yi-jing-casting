@@ -24,6 +24,7 @@ class IChingCliTests(unittest.TestCase):
 
         print_report.assert_called_once()
         self.assertEqual(print_report.call_args.kwargs["day_boundary"], "zi")
+        self.assertEqual(print_report.call_args.kwargs["day_clash_policy"], "strength")
 
     def test_midnight_boundary_can_be_selected(self):
         argv = [
@@ -43,6 +44,18 @@ class IChingCliTests(unittest.TestCase):
 
         print_report.assert_called_once()
         self.assertEqual(print_report.call_args.kwargs["day_boundary"], "midnight")
+
+    def test_day_clash_policy_can_be_selected(self):
+        argv = ["iching.py", "--day-clash-policy", "clash-only"]
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(iching, "cast_line", return_value=(7, [True, False, False])),
+            patch.object(iching, "print_report") as print_report,
+            redirect_stdout(io.StringIO()),
+        ):
+            iching.main()
+
+        self.assertEqual(print_report.call_args.kwargs["day_clash_policy"], "clash-only")
 
 
 if __name__ == "__main__":

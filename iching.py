@@ -20,6 +20,15 @@ def main():
         default="zi",
         help="Mốc đổi ngày Can Chi: zi=23:00 (mặc định), midnight=00:00.",
     )
+    parser.add_argument(
+        "--day-clash-policy",
+        choices=("strength", "seasonal-only", "clash-only"),
+        default="strength",
+        help=(
+            "Cách suy Ám động/Nhật phá từ Nhật xung: strength (mặc định), "
+            "seasonal-only hoặc clash-only."
+        ),
+    )
     args = parser.parse_args()
     dt = datetime.fromisoformat(args.time) if args.time else datetime.now().astimezone()
 
@@ -35,7 +44,12 @@ def main():
         print(f"  Hào {number}  {faces:<18} → {value} · {names[value]}{moving}")
     print("-" * 76)
 
-    print_report(lines, dt, day_boundary=args.day_boundary)
+    print_report(
+        lines,
+        dt,
+        day_boundary=args.day_boundary,
+        day_clash_policy=args.day_clash_policy,
+    )
 
 
 if __name__ == "__main__":

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import secrets
+from dataclasses import dataclass
 
 from iching_data import (
     BRANCHES,
+    BRANCH_CLASH,
+    BRANCH_COMBINE,
     BRANCH_ELEMENT,
     BRANCH_INDEX,
     ELEMENT_CONTROLS,
@@ -11,10 +14,30 @@ from iching_data import (
     NAJIA_BRANCHES,
     NAJIA_STEMS,
     PALACE_MAP,
+    SEASONAL_STATE_RULES,
     SIX_GODS_BY_STEM,
     SIX_GODS_ORDER,
     STEMS,
 )
+
+
+@dataclass(frozen=True)
+class DayClashPolicy:
+    """Quy tắc suy ra Ám động/Nhật phá từ Nhật xung của một hào tĩnh."""
+
+    classify: bool = True
+    strong_seasonal_states: tuple[str, ...] = ("Vượng", "Tướng")
+    day_support_counts: bool = True
+
+
+DAY_CLASH_POLICIES = {
+    # Vượng/tướng hoặc được Nhật thần sinh/trợ thì là ứng viên Ám động.
+    "strength": DayClashPolicy(),
+    # Cách xét hẹp: chỉ căn cứ vượng/tướng theo Nguyệt kiến.
+    "seasonal-only": DayClashPolicy(day_support_counts=False),
+    # Chỉ ghi dữ kiện Nhật xung, không suy ra nhãn theo trường phái.
+    "clash-only": DayClashPolicy(classify=False),
+}
 
 
 def cast_line():
@@ -73,6 +96,141 @@ def void_branches(day_stem, day_branch):
     branch_idx = BRANCH_INDEX[day_branch]
     xun_start_branch = (branch_idx - stem_idx) % 12
     return f"{BRANCHES[(xun_start_branch + 10) % 12]}, {BRANCHES[(xun_start_branch + 11) % 12]}"
+
+
+def void_branch_set(day_stem, day_branch):
+    return frozenset(void_branches(day_stem, day_branch).split(", "))
+
+
+def element_relation(source_element, line_element):
+    """Quan hệ của một hành nguồn (Nhật/Nguyệt) đối với hành của hào."""
+    if source_element == line_element:
+        return "same"
+    if ELEMENT_GENERATES[source_element] == line_element:
+        return "source_generates_line"
+    if ELEMENT_GENERATES[line_element] == source_element:
+        return "line_generates_source"
+    if ELEMENT_CONTROLS[source_element] == line_element:
+        return "source_controls_line"
+    if ELEMENT_CONTROLS[line_element] == source_element:
+        return "line_controls_source"
+    raise RuntimeError("Không xác định được quan hệ ngũ hành")
+
+
+def seasonal_state(month_branch, line_element):
+    relation = element_relation(BRANCH_ELEMENT[month_branch], line_element)
+    return SEASONAL_STATE_RULES[relation]
+
+
+def influence_relation(line_branch, influence_branch):
+    """Quan hệ một hào với Nhật thần hoặc Nguyệt kiến."""
+    if line_branch == influence_branch:
+        return "lam"
+    return {
+        "same": "dong_hanh",
+        "source_generates_line": "sinh",
+        "line_generates_source": "sinh_xuat",
+        "source_controls_line": "bi_khac",
+        "line_controls_source": "khac",
+    }[element_relation(BRANCH_ELEMENT[influence_branch], BRANCH_ELEMENT[line_branch])]
+
+
+def _relation_label(relation, influence):
+    labels = {
+        "month": {
+            "lam": "Lâm Nguyệt kiến", "dong_hanh": "Đồng hành Nguyệt",
+            "sinh": "Nguyệt sinh", "bi_khac": "Nguyệt khắc",
+            "sinh_xuat": "Sinh Nguyệt", "khac": "Khắc Nguyệt",
+        },
+        "day": {
+            "lam": "Lâm Nhật thần", "dong_hanh": "Đồng hành Nhật",
+            "sinh": "Nhật sinh", "bi_khac": "Nhật khắc",
+            "sinh_xuat": "Sinh Nhật", "khac": "Khắc Nhật",
+        },
+    }
+    return labels[influence][relation]
+
+
+def resolve_day_clash_policy(policy):
+    if isinstance(policy, DayClashPolicy):
+        return policy
+    try:
+        return DAY_CLASH_POLICIES[policy]
+    except (KeyError, TypeError) as exc:
+        choices = ", ".join(DAY_CLASH_POLICIES)
+        raise ValueError(f"day_clash_policy phải là một trong: {choices}") from exc
+
+
+def analyze_line(row, day_stem, day_branch, month_branch, *, policy="strength"):
+    """Bổ sung trạng thái Nhật–Nguyệt và Tuần không cho một dòng hào."""
+    policy = resolve_day_clash_policy(policy)
+    branch = row["branch"]
+    month_relation = influence_relation(branch, month_branch)
+    day_relation = influence_relation(branch, day_branch)
+    state = seasonal_state(month_branch, row["element"])
+    empty = branch in void_branch_set(day_stem, day_branch)
+    month_break = BRANCH_CLASH[month_branch] == branch
+    day_clash = BRANCH_CLASH[day_branch] == branch
+    month_combine = BRANCH_COMBINE[month_branch] == branch
+    day_combine = BRANCH_COMBINE[day_branch] == branch
+
+    hidden_moving = False
+    day_break = False
+    if day_clash and not row["dong"] and policy.classify:
+        day_supported = day_relation in ("sinh", "dong_hanh")
+        strong = state in policy.strong_seasonal_states
+        hidden_moving = strong or (policy.day_support_counts and day_supported)
+        day_break = not hidden_moving
+
+    labels = [
+        _relation_label(month_relation, "month"),
+        _relation_label(day_relation, "day"),
+        state,
+    ]
+    if month_combine:
+        labels.append("Nguyệt hợp")
+    if day_combine:
+        labels.append("Nhật hợp")
+    if month_break:
+        labels.append("Nguyệt phá")
+    if day_clash:
+        labels.append("Nhật xung")
+    if hidden_moving:
+        labels.append("Ám động")
+    if day_break:
+        labels.append("Nhật phá")
+    if empty:
+        labels.append("Tuần không")
+    if empty and (day_clash or month_break):
+        labels.append("Xung không")
+    if empty and (day_combine or month_combine):
+        labels.append("Hợp không")
+
+    return {
+        **row,
+        "seasonal_state": state,
+        "month_relation": month_relation,
+        "day_relation": day_relation,
+        "nguyet_hop": month_combine,
+        "nhat_hop": day_combine,
+        "tuan_khong": empty,
+        "nguyet_pha": month_break,
+        "nhat_xung": day_clash,
+        "am_dong": hidden_moving,
+        "nhat_pha": day_break,
+        "xung_khong": empty and (day_clash or month_break),
+        "hop_khong": empty and (day_combine or month_combine),
+        "status_labels": labels,
+    }
+
+
+def analyze_table(rows, day_stem, day_branch, month_branch, *, policy="strength"):
+    return [
+        analyze_line(
+            row, day_stem, day_branch, month_branch, policy=policy
+        )
+        for row in rows
+    ]
 
 
 def build_table(lines, day_stem, palace_element):

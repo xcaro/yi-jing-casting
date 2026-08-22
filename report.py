@@ -1,6 +1,14 @@
 from calendar_utils import ganzhi_details_for_timestamp, ganzhi_for_timestamp, ganzhi_text
 from iching_data import PALACE_ELEMENT, TRIGRAM_HAN, king_wen_number
-from six_lines import build_table, hexagram_info, line_yang, palace_world_to_shiying, transformed_lines, void_branches
+from six_lines import (
+    analyze_table,
+    build_table,
+    hexagram_info,
+    line_yang,
+    palace_world_to_shiying,
+    transformed_lines,
+    void_branches,
+)
 
 
 REPORT_WIDTH = 76
@@ -20,14 +28,19 @@ def print_hexagram_ascii(lines):
         print(f"    Hào {index + 1}  {symbol}  {value}{moving}")
 
 
-def print_report(lines, dt, *, day_boundary="zi"):
+def print_report(lines, dt, *, day_boundary="zi", day_clash_policy="strength"):
     cal = ganzhi_for_timestamp(dt, day_boundary=day_boundary)
     cal_details = ganzhi_details_for_timestamp(dt, day_boundary=day_boundary)
     info = hexagram_info(lines)
     changed = transformed_lines(lines)
     changed_info = hexagram_info(changed)
     shi, ying = palace_world_to_shiying(info["rank"])
-    table = build_table(lines, cal["day"][0], PALACE_ELEMENT[info["palace"]])
+    table = analyze_table(
+        build_table(lines, cal["day"][0], PALACE_ELEMENT[info["palace"]]),
+        *cal["day"],
+        cal["month"][1],
+        policy=day_clash_policy,
+    )
 
     print("=" * REPORT_WIDTH)
     print("KINH DỊCH — TAM TIỀN LỤC HÀO".center(REPORT_WIDTH))
@@ -72,11 +85,20 @@ def print_report(lines, dt, *, day_boundary="zi"):
             f"{nap_giap:<12}{row['element']:<10}{row['luc_than']:<13}"
             f"{row['than']:<9}{row['god']}"
         )
+        print(f"      Nhật–Nguyệt: {' · '.join(row['status_labels'])}")
     print("-" * REPORT_WIDTH)
 
     print_section("THỜI LỆNH / NHẬT NGUYỆT")
     print(f"  Nhật thần      : {ganzhi_text(*cal['day'])}")
     print(f"  Nguyệt kiến    : {cal['month'][1]} ({ganzhi_text(*cal['month'])})")
     print(f"  Tuần không     : {void_branches(*cal['day'])}")
+    policy_text = {
+        "strength": "vượng/tướng hoặc được Nhật trợ",
+        "seasonal-only": "chỉ xét vượng/tướng theo tháng",
+        "clash-only": "chỉ ghi Nhật xung, không suy nhãn",
+    }.get(day_clash_policy, "quy tắc tùy chỉnh qua DayClashPolicy")
+    print(f"  Nhật xung      : {policy_text}")
+    print("  Vượng suy      : đồng hành=Vượng · tháng sinh=Tướng · sinh tháng=Hưu")
+    print("                    khắc tháng=Tù · tháng khắc=Tử")
 
     print("  Ký hiệu: ○ Lão dương (9, biến âm) · × Lão âm (6, biến dương).")

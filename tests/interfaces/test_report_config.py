@@ -11,7 +11,6 @@ from unittest.mock import patch
 import iching
 from report import print_report
 from report_config import (
-    DEFAULT_REPORT_CONFIG_PATH,
     REPORT_SECTION_KEYS,
     load_report_sections,
     normalize_report_sections,
@@ -44,10 +43,12 @@ class ReportConfigLoaderTests(unittest.TestCase):
         self.addCleanup(path.unlink, missing_ok=True)
         return path
 
-    def test_default_config_lists_and_enables_every_section(self):
-        sections = load_report_sections(DEFAULT_REPORT_CONFIG_PATH)
+    def test_full_config_lists_and_enables_every_section(self):
+        expected = {key: True for key in REPORT_SECTION_KEYS}
+        path = self.write_config({"report_sections": expected})
+        sections = load_report_sections(path)
         self.assertEqual(tuple(sections), REPORT_SECTION_KEYS)
-        self.assertTrue(all(sections.values()))
+        self.assertEqual(sections, expected)
 
     def test_partial_config_inherits_enabled_defaults(self):
         path = self.write_config({"report_sections": {"header": False}})
@@ -110,6 +111,13 @@ class ReportSectionToggleTests(unittest.TestCase):
             sections = {**all_disabled, section: True}
             with self.subTest(section=section):
                 self.assertIn(marker, self.render(sections))
+
+    def test_every_top_level_section_has_an_empty_line_before_it(self):
+        all_disabled = {key: False for key in REPORT_SECTION_KEYS}
+        for section in SECTION_MARKERS:
+            sections = {**all_disabled, section: True}
+            with self.subTest(section=section):
+                self.assertTrue(self.render(sections).startswith("\n"))
 
     def test_every_report_section_can_be_disabled_individually(self):
         all_enabled = {key: True for key in REPORT_SECTION_KEYS}

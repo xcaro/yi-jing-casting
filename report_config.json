@@ -7,7 +7,7 @@
     "changed_hexagram": true,
     "moving_lines": true,
     "primary_lines": true,
-    "primary_line_time_statuses": true,
+    "primary_line_time_statuses": false,
     "changed_lines": true,
     "line_comparison": true,
     "moving_line_relations": true,

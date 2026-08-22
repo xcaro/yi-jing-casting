@@ -44,6 +44,7 @@ def main():
 
     lines = []
     if report_sections["casting"]:
+        print()
         print("GIEO HÀO — SƠ → THƯỢNG")
         print("-" * 76)
     for number in range(1, 7):

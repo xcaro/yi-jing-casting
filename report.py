@@ -18,6 +18,7 @@ REPORT_WIDTH = 76
 
 
 def print_section(title):
+    print()
     print(title)
     print("-" * REPORT_WIDTH)
 
@@ -119,6 +120,7 @@ def print_report(
     )
 
     if sections["header"]:
+        print()
         print("=" * REPORT_WIDTH)
         print("KINH DỊCH — TAM TIỀN LỤC HÀO".center(REPORT_WIDTH))
         print("=" * REPORT_WIDTH)
@@ -181,4 +183,5 @@ def print_report(
         print("                    khắc tháng=Tù · tháng khắc=Tử")
 
     if sections["legend"]:
+        print()
         print("  Ký hiệu: ○ Lão dương (9, biến âm) · × Lão âm (6, biến dương).")

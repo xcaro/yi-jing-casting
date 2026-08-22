@@ -15,6 +15,7 @@ REPORT_SECTION_KEYS = (
     "primary_line_time_statuses",
     "changed_lines",
     "line_comparison",
+    "moving_line_relations",
     "time_influences",
     "legend",
 )

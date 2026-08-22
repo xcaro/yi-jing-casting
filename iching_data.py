@@ -49,6 +49,45 @@ BRANCH_COMBINE = {
     "Tỵ": "Thân", "Thân": "Tỵ", "Ngọ": "Mùi", "Mùi": "Ngọ",
 }
 
+# Tiến/thoái thần: tám cặp cùng ngũ hành dùng cho hào động → hào biến.
+ADVANCING_BRANCH = {
+    "Hợi": "Tý", "Dần": "Mão", "Tỵ": "Ngọ", "Thân": "Dậu",
+    "Sửu": "Thìn", "Thìn": "Mùi", "Mùi": "Tuất", "Tuất": "Sửu",
+}
+RETREATING_BRANCH = {
+    "Tý": "Hợi", "Mão": "Dần", "Ngọ": "Tỵ", "Dậu": "Thân",
+    "Thìn": "Sửu", "Mùi": "Thìn", "Tuất": "Mùi", "Sửu": "Tuất",
+}
+
+# Mộ/Tuyệt theo vòng Trường sinh. Thổ dùng quy ước Thủy–Thổ đồng cung của
+# Tăng San Bốc Dịch: cùng mộ tại Thìn và tuyệt tại Tỵ.
+ELEMENT_TOMB_BRANCH = {
+    "Mộc": "Mùi", "Hỏa": "Tuất", "Thổ": "Thìn", "Kim": "Sửu", "Thủy": "Thìn",
+}
+ELEMENT_ABSOLUTE_BRANCH = {
+    "Mộc": "Thân", "Hỏa": "Hợi", "Thổ": "Tỵ", "Kim": "Dần", "Thủy": "Tỵ",
+}
+
+# Định nghĩa nhãn P1.3. Hóa phá chỉ lấy Nguyệt phá; Nhật xung không tự động
+# thành Nhật phá, nhất quán với policy đã chốt tại P1.1.
+MOVING_LINE_RELATION_DEFINITIONS = {
+    "Hồi đầu sinh": "Ngũ hành hào biến sinh ngũ hành hào chủ.",
+    "Hồi đầu khắc": "Ngũ hành hào biến khắc ngũ hành hào chủ.",
+    "Hóa đồng hành": "Hào chủ và hào biến cùng ngũ hành.",
+    "Sinh xuất (hóa tiết khí)": "Ngũ hành hào chủ sinh ngũ hành hào biến.",
+    "Khắc xuất": "Ngũ hành hào chủ khắc ngũ hành hào biến.",
+    "Hóa tiến thần": "Cặp chi chủ→biến thuộc ADVANCING_BRANCH.",
+    "Hóa thoái thần": "Cặp chi chủ→biến thuộc RETREATING_BRANCH.",
+    "Hóa hợp": "Địa chi hào chủ lục hợp với địa chi hào biến.",
+    "Hóa xung": "Địa chi hào chủ lục xung với địa chi hào biến.",
+    "Hóa không": "Địa chi hào biến thuộc Tuần không của ngày gieo.",
+    "Hóa phá": "Địa chi hào biến lục xung với Nguyệt kiến.",
+    "Hóa mộ": "Địa chi hào biến là Mộ của ngũ hành hào chủ.",
+    "Hóa tuyệt": "Địa chi hào biến là Tuyệt của ngũ hành hào chủ.",
+    "Phục ngâm": "Địa chi hào chủ và hào biến giống nhau.",
+    "Phản ngâm": "Địa chi hào chủ và hào biến lục xung nhau.",
+}
+
 # Trạng thái mùa được suy ra từ quan hệ giữa hành tháng (nguồn) và hành hào.
 SEASONAL_STATE_RULES = {
     "same": "Vượng",

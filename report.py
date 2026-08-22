@@ -4,6 +4,7 @@ from report_config import normalize_report_sections
 from six_lines import (
     analyze_table,
     build_changed_table,
+    build_moving_line_relations,
     build_table,
     hexagram_info,
     line_yang,
@@ -79,6 +80,20 @@ def print_line_comparison(primary_rows, changed_rows):
     print("  ★ chỉ hào Lão âm (6) hoặc Lão dương (9) thực sự phát động.")
 
 
+def print_moving_line_relations(relations):
+    print_section("QUAN HỆ HÀO ĐỘNG → HÀO BIẾN")
+    if not relations:
+        print("  Không có hào động để phân loại.")
+        return
+    for relation in relations:
+        print(
+            f"  Hào {relation['hao']} [{relation['value']}]: "
+            f"{relation['from_branch']} ({relation['from_element']}) → "
+            f"{relation['to_branch']} ({relation['to_element']})"
+        )
+        print(f"    {' · '.join(relation['labels'])}")
+
+
 def print_report(
     lines,
     dt,
@@ -99,6 +114,9 @@ def print_report(
         policy=day_clash_policy,
     )
     changed_table = build_changed_table(lines, cal["day"][0])
+    moving_relations = build_moving_line_relations(
+        primary_table, changed_table, *cal["day"], cal["month"][1]
+    )
 
     if sections["header"]:
         print("=" * REPORT_WIDTH)
@@ -145,6 +163,8 @@ def print_report(
               f"{PALACE_ELEMENT[info['palace']]}.")
     if sections["line_comparison"]:
         print_line_comparison(primary_table, changed_table)
+    if sections["moving_line_relations"]:
+        print_moving_line_relations(moving_relations)
 
     if sections["time_influences"]:
         print_section("THỜI LỆNH / NHẬT NGUYỆT")

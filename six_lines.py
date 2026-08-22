@@ -4,17 +4,21 @@ import secrets
 from dataclasses import dataclass
 
 from iching_data import (
+    ADVANCING_BRANCH,
     BRANCHES,
     BRANCH_CLASH,
     BRANCH_COMBINE,
     BRANCH_ELEMENT,
     BRANCH_INDEX,
+    ELEMENT_ABSOLUTE_BRANCH,
     ELEMENT_CONTROLS,
     ELEMENT_GENERATES,
+    ELEMENT_TOMB_BRANCH,
     NAJIA_BRANCHES,
     NAJIA_STEMS,
     PALACE_ELEMENT,
     PALACE_MAP,
+    RETREATING_BRANCH,
     SEASONAL_STATE_RULES,
     SIX_GODS_BY_STEM,
     SIX_GODS_ORDER,
@@ -266,3 +270,108 @@ def build_changed_table(primary_lines, day_stem):
     return build_table(
         transformed_lines(primary_lines), day_stem, primary_palace_element
     )
+
+
+def classify_moving_line_relation(
+    primary_row, changed_row, month_branch, empty_branches
+):
+    """Phân loại một cặp hào động chủ → hào biến theo bảng P1.3."""
+    if not primary_row["dong"]:
+        raise ValueError("Chỉ phân loại quan hệ biến hóa cho hào thực sự động")
+    if primary_row["hao"] != changed_row["hao"]:
+        raise ValueError("Hào chủ và hào biến phải ở cùng vị trí")
+
+    original_branch = primary_row["branch"]
+    changed_branch = changed_row["branch"]
+    original_element = primary_row["element"]
+    changed_element = changed_row["element"]
+    flags = {
+        "hoi_dau_sinh": False,
+        "hoi_dau_khac": False,
+        "hoa_dong_hanh": False,
+        "sinh_xuat": False,
+        "khac_xuat": False,
+        "hoa_tien": False,
+        "hoa_thoai": False,
+        "hoa_hop": False,
+        "hoa_xung": False,
+        "hoa_khong": False,
+        "hoa_pha": False,
+        "hoa_mo": False,
+        "hoa_tuyet": False,
+        "phuc_ngam": False,
+        "phan_ngam": False,
+    }
+    labels = []
+
+    if changed_element == original_element:
+        flags["hoa_dong_hanh"] = True
+        labels.append("Hóa đồng hành")
+    elif ELEMENT_GENERATES[changed_element] == original_element:
+        flags["hoi_dau_sinh"] = True
+        labels.append("Hồi đầu sinh")
+    elif ELEMENT_CONTROLS[changed_element] == original_element:
+        flags["hoi_dau_khac"] = True
+        labels.append("Hồi đầu khắc")
+    elif ELEMENT_GENERATES[original_element] == changed_element:
+        flags["sinh_xuat"] = True
+        labels.append("Sinh xuất (hóa tiết khí)")
+    elif ELEMENT_CONTROLS[original_element] == changed_element:
+        flags["khac_xuat"] = True
+        labels.append("Khắc xuất")
+
+    if ADVANCING_BRANCH.get(original_branch) == changed_branch:
+        flags["hoa_tien"] = True
+        labels.append("Hóa tiến thần")
+    if RETREATING_BRANCH.get(original_branch) == changed_branch:
+        flags["hoa_thoai"] = True
+        labels.append("Hóa thoái thần")
+    if BRANCH_COMBINE[original_branch] == changed_branch:
+        flags["hoa_hop"] = True
+        labels.append("Hóa hợp")
+    if BRANCH_CLASH[original_branch] == changed_branch:
+        flags["hoa_xung"] = True
+        flags["phan_ngam"] = True
+        labels.extend(("Hóa xung", "Phản ngâm"))
+    if original_branch == changed_branch:
+        flags["phuc_ngam"] = True
+        labels.append("Phục ngâm")
+    if changed_branch in empty_branches:
+        flags["hoa_khong"] = True
+        labels.append("Hóa không")
+    if BRANCH_CLASH[month_branch] == changed_branch:
+        flags["hoa_pha"] = True
+        labels.append("Hóa phá")
+    if ELEMENT_TOMB_BRANCH[original_element] == changed_branch:
+        flags["hoa_mo"] = True
+        labels.append("Hóa mộ")
+    if ELEMENT_ABSOLUTE_BRANCH[original_element] == changed_branch:
+        flags["hoa_tuyet"] = True
+        labels.append("Hóa tuyệt")
+
+    return {
+        "hao": primary_row["hao"],
+        "value": primary_row["value"],
+        "from_branch": original_branch,
+        "to_branch": changed_branch,
+        "from_element": original_element,
+        "to_element": changed_element,
+        **flags,
+        "labels": labels,
+    }
+
+
+def build_moving_line_relations(
+    primary_rows, changed_rows, day_stem, day_branch, month_branch
+):
+    """Tính P1.3 cho mọi hào thực sự động, theo thứ tự Sơ → Thượng."""
+    if len(primary_rows) != len(changed_rows):
+        raise ValueError("Bảng hào chủ và hào biến phải có cùng số dòng")
+    empty_branches = void_branch_set(day_stem, day_branch)
+    return [
+        classify_moving_line_relation(
+            primary, changed, month_branch, empty_branches
+        )
+        for primary, changed in zip(primary_rows, changed_rows)
+        if primary["dong"]
+    ]

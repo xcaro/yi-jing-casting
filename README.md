@@ -24,6 +24,7 @@ section sang `false` để ẩn hoặc `true` để hiện:
     "primary_line_time_statuses": true,
     "changed_lines": true,
     "line_comparison": true,
+    "moving_line_relations": true,
     "time_influences": true,
     "legend": true
   }
@@ -41,6 +42,7 @@ section sang `false` để ẩn hoặc `true` để hiện:
 - `primary_line_time_statuses`: các dòng trạng thái Nhật–Nguyệt nằm dưới
   từng hào của bảng quẻ chủ; công tắc này không ẩn bản thân bảng quẻ chủ.
 - `line_comparison`: đối chiếu hào chủ → hào biến.
+- `moving_line_relations`: các nhãn quan hệ P1.3 của hào động → hào biến.
 - `time_influences`: Nhật thần, Nguyệt kiến, Tuần không và quy tắc vượng suy.
 - `legend`: chú giải ký hiệu hào.
 
@@ -50,3 +52,6 @@ Có thể dùng một file khác; các section bị bỏ qua trong file riêng s
 ```bash
 python iching.py --config my-report-config.json
 ```
+
+Các bảng và định nghĩa dùng để phân loại hào động → hào biến được ghi trong
+[`RULES.md`](RULES.md).

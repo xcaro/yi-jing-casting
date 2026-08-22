@@ -27,6 +27,7 @@ SECTION_MARKERS = {
     "primary_lines": "LỤC HÀO QUẺ CHỦ — SƠ → THƯỢNG",
     "changed_lines": "LỤC HÀO QUẺ BIẾN — SƠ → THƯỢNG",
     "line_comparison": "ĐỐI CHIẾU HÀO CHỦ → HÀO BIẾN",
+    "moving_line_relations": "QUAN HỆ HÀO ĐỘNG → HÀO BIẾN",
     "time_influences": "THỜI LỆNH / NHẬT NGUYỆT",
     "legend": "Ký hiệu: ○ Lão dương",
 }

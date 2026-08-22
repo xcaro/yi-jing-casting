@@ -1,0 +1,15 @@
+{
+  "report_sections": {
+    "casting": true,
+    "header": true,
+    "ganzhi": true,
+    "primary_hexagram": true,
+    "changed_hexagram": true,
+    "moving_lines": true,
+    "primary_lines": true,
+    "changed_lines": true,
+    "line_comparison": true,
+    "time_influences": true,
+    "legend": true
+  }
+}

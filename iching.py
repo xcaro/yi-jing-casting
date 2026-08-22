@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime
 
+from report_config import DEFAULT_REPORT_CONFIG_PATH, load_report_sections
 from six_lines import cast_line
 from report import print_report
 
@@ -29,26 +30,39 @@ def main():
             "seasonal-only hoặc clash-only."
         ),
     )
+    parser.add_argument(
+        "--config",
+        default=str(DEFAULT_REPORT_CONFIG_PATH),
+        help="File JSON bật/tắt các section của kết quả report.",
+    )
     args = parser.parse_args()
+    try:
+        report_sections = load_report_sections(args.config)
+    except ValueError as exc:
+        parser.error(str(exc))
     dt = datetime.fromisoformat(args.time) if args.time else datetime.now().astimezone()
 
     lines = []
-    print("GIEO HÀO — SƠ → THƯỢNG")
-    print("-" * 76)
+    if report_sections["casting"]:
+        print("GIEO HÀO — SƠ → THƯỢNG")
+        print("-" * 76)
     for number in range(1, 7):
         value, coins = cast_line()
         lines.append(value)
-        faces = " ".join("ngửa" if coin else "sấp" for coin in coins)
-        moving = "  ● động" if value in (6, 9) else ""
-        names = {6: "Lão âm", 7: "Thiếu dương", 8: "Thiếu âm", 9: "Lão dương"}
-        print(f"  Hào {number}  {faces:<18} → {value} · {names[value]}{moving}")
-    print("-" * 76)
+        if report_sections["casting"]:
+            faces = " ".join("ngửa" if coin else "sấp" for coin in coins)
+            moving = "  ● động" if value in (6, 9) else ""
+            names = {6: "Lão âm", 7: "Thiếu dương", 8: "Thiếu âm", 9: "Lão dương"}
+            print(f"  Hào {number}  {faces:<18} → {value} · {names[value]}{moving}")
+    if report_sections["casting"]:
+        print("-" * 76)
 
     print_report(
         lines,
         dt,
         day_boundary=args.day_boundary,
         day_clash_policy=args.day_clash_policy,
+        report_sections=report_sections,
     )
 
 

@@ -5,6 +5,7 @@ from contextlib import redirect_stdout
 from unittest.mock import patch
 
 import iching
+from report_config import REPORT_SECTION_KEYS
 
 
 class IChingCliTests(unittest.TestCase):
@@ -25,6 +26,10 @@ class IChingCliTests(unittest.TestCase):
         print_report.assert_called_once()
         self.assertEqual(print_report.call_args.kwargs["day_boundary"], "zi")
         self.assertEqual(print_report.call_args.kwargs["day_clash_policy"], "strength")
+        self.assertEqual(
+            print_report.call_args.kwargs["report_sections"],
+            {key: True for key in REPORT_SECTION_KEYS},
+        )
 
     def test_midnight_boundary_can_be_selected(self):
         argv = [

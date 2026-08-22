@@ -12,6 +12,7 @@ REPORT_SECTION_KEYS = (
     "changed_hexagram",
     "moving_lines",
     "primary_lines",
+    "primary_line_time_statuses",
     "changed_lines",
     "line_comparison",
     "time_influences",

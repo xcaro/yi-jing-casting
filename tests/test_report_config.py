@@ -121,6 +121,15 @@ class ReportSectionToggleTests(unittest.TestCase):
         sections = {key: False for key in REPORT_SECTION_KEYS}
         self.assertEqual(self.render(sections), "")
 
+    def test_primary_line_time_statuses_can_be_hidden_without_hiding_table(self):
+        report = self.render({"primary_line_time_statuses": False})
+        self.assertIn("LỤC HÀO QUẺ CHỦ — SƠ → THƯỢNG", report)
+        self.assertNotIn("Nhật–Nguyệt:", report)
+
+    def test_primary_line_time_statuses_are_enabled_by_default(self):
+        report = self.render(None)
+        self.assertEqual(report.count("Nhật–Nguyệt:"), 6)
+
     def test_invalid_direct_api_config_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "unknown"):
             normalize_report_sections({"unknown": False})

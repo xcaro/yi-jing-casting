@@ -136,7 +136,7 @@ def print_report(
         print_six_line_table(
             "LỤC HÀO QUẺ CHỦ — SƠ → THƯỢNG",
             primary_table,
-            show_statuses=True,
+            show_statuses=sections["primary_line_time_statuses"],
             show_moving=True,
         )
     if sections["changed_lines"]:

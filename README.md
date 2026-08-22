@@ -21,6 +21,7 @@ section sang `false` để ẩn hoặc `true` để hiện:
     "changed_hexagram": true,
     "moving_lines": true,
     "primary_lines": true,
+    "primary_line_time_statuses": true,
     "changed_lines": true,
     "line_comparison": true,
     "time_influences": true,
@@ -37,6 +38,8 @@ section sang `false` để ẩn hoặc `true` để hiện:
 - `primary_hexagram`, `changed_hexagram`: thông tin và hình quẻ chủ/quẻ biến.
 - `moving_lines`: danh sách hào động.
 - `primary_lines`, `changed_lines`: hai bảng Lục Hào.
+- `primary_line_time_statuses`: các dòng trạng thái Nhật–Nguyệt nằm dưới
+  từng hào của bảng quẻ chủ; công tắc này không ẩn bản thân bảng quẻ chủ.
 - `line_comparison`: đối chiếu hào chủ → hào biến.
 - `time_influences`: Nhật thần, Nguyệt kiến, Tuần không và quy tắc vượng suy.
 - `legend`: chú giải ký hiệu hào.

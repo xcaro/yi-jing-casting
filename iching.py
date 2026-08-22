@@ -14,6 +14,12 @@ def main():
         "--time",
         help="Thời điểm YYYY-MM-DD HH:MM:SS+07:00. Nếu bỏ trống, dùng thời gian hiện tại.",
     )
+    parser.add_argument(
+        "--day-boundary",
+        choices=("zi", "midnight"),
+        default="zi",
+        help="Mốc đổi ngày Can Chi: zi=23:00 (mặc định), midnight=00:00.",
+    )
     args = parser.parse_args()
     dt = datetime.fromisoformat(args.time) if args.time else datetime.now().astimezone()
 
@@ -29,7 +35,7 @@ def main():
         print(f"  Hào {number}  {faces:<18} → {value} · {names[value]}{moving}")
     print("-" * 76)
 
-    print_report(lines, dt)
+    print_report(lines, dt, day_boundary=args.day_boundary)
 
 
 if __name__ == "__main__":

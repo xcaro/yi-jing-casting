@@ -1,0 +1,49 @@
+import io
+import sys
+import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
+
+import iching
+
+
+class IChingCliTests(unittest.TestCase):
+    def test_zi_boundary_is_the_default(self):
+        argv = [
+            "iching.py",
+            "--time",
+            "2026-08-22 23:30:00+07:00",
+        ]
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(iching, "cast_line", return_value=(7, [True, False, False])),
+            patch.object(iching, "print_report") as print_report,
+            redirect_stdout(io.StringIO()),
+        ):
+            iching.main()
+
+        print_report.assert_called_once()
+        self.assertEqual(print_report.call_args.kwargs["day_boundary"], "zi")
+
+    def test_midnight_boundary_can_be_selected(self):
+        argv = [
+            "iching.py",
+            "--time",
+            "2026-08-22 23:30:00+07:00",
+            "--day-boundary",
+            "midnight",
+        ]
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(iching, "cast_line", return_value=(8, [False, True, True])),
+            patch.object(iching, "print_report") as print_report,
+            redirect_stdout(io.StringIO()),
+        ):
+            iching.main()
+
+        print_report.assert_called_once()
+        self.assertEqual(print_report.call_args.kwargs["day_boundary"], "midnight")
+
+
+if __name__ == "__main__":
+    unittest.main()

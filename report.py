@@ -1,4 +1,4 @@
-from calendar_utils import can_chi_details_for_timestamp, ganzhi_for_timestamp, ganzhi_text
+from calendar_utils import ganzhi_details_for_timestamp, ganzhi_for_timestamp, ganzhi_text
 from iching_data import PALACE_ELEMENT, TRIGRAM_HAN, king_wen_number
 from six_lines import build_table, hexagram_info, line_yang, palace_world_to_shiying, transformed_lines, void_branches
 
@@ -20,9 +20,9 @@ def print_hexagram_ascii(lines):
         print(f"    Hào {index + 1}  {symbol}  {value}{moving}")
 
 
-def print_report(lines, dt):
-    cal = ganzhi_for_timestamp(dt)
-    cal_details = can_chi_details_for_timestamp(dt)
+def print_report(lines, dt, *, day_boundary="zi"):
+    cal = ganzhi_for_timestamp(dt, day_boundary=day_boundary)
+    cal_details = ganzhi_details_for_timestamp(dt, day_boundary=day_boundary)
     info = hexagram_info(lines)
     changed = transformed_lines(lines)
     changed_info = hexagram_info(changed)
@@ -40,6 +40,8 @@ def print_report(lines, dt):
     print(f"  Tháng Can Chi  : {cal_details['thang']}")
     print(f"  Ngày Can Chi   : {cal_details['ngay']}")
     print(f"  Giờ Can Chi    : {cal_details['gio']}")
+    boundary_text = "23:00 (đầu giờ Tý)" if day_boundary == "zi" else "00:00"
+    print(f"  Đổi ngày lúc   : {boundary_text}")
 
     print_section(f"QUẺ CHỦ — {info['name_vi']} ({info['name_han']})")
     print(f"  Quẻ số         : {king_wen_number(info['name_han'])}")

@@ -72,7 +72,7 @@ def tiet_index(jd):
     return int(shifted // 30.0)
 
 
-def year_can_chi(bazi_year):
+def year_ganzhi(bazi_year):
     """bazi_year: năm dương lịch đã hiệu chỉnh theo mốc Lập Xuân."""
     diff = bazi_year - REF_YEAR
     can_idx = diff % 10
@@ -80,20 +80,20 @@ def year_can_chi(bazi_year):
     return can_idx, chi_idx
 
 
-def month_can_chi(year_can_idx, ti):
+def month_ganzhi(year_can_idx, ti):
     """ti: chỉ số tiết 0-11 (0 = Lập Xuân / tháng Dần)."""
     start_can = ((year_can_idx % 5) * 2 + 2) % 10
     can_idx = (start_can + ti) % 10
     return can_idx, MONTH_CHI_ORDER[ti]
 
 
-def day_can_chi(jdn):
+def day_ganzhi(jdn):
     can_idx = (jdn + 9) % 10
     chi_idx = (jdn + 1) % 12
     return can_idx, chi_idx
 
 
-def hour_can_chi(day_can_idx, hour):
+def hour_ganzhi(day_can_idx, hour):
     """hour: giờ theo đồng hồ 0-23 (giờ địa phương)."""
     chi_idx = ((hour + 1) // 2) % 12
     start_can = ((day_can_idx % 5) * 2) % 10
@@ -101,8 +101,13 @@ def hour_can_chi(day_can_idx, hour):
     return can_idx, chi_idx
 
 
-def get_can_chi(year, month, day, hour=12, minute=0, tz_offset=7.0, late_zi=False):
+def get_ganzhi(
+    year, month, day, hour=12, minute=0, tz_offset=7.0, day_boundary="zi"
+):
     """Tính Can Chi năm/tháng/ngày/giờ theo tiết khí cho một thời điểm dương lịch."""
+    if day_boundary not in ("zi", "midnight"):
+        raise ValueError("day_boundary phải là 'zi' hoặc 'midnight'")
+
     jd_ut = julian_date(year, month, day, hour, minute) - tz_offset / 24.0
     ti = tiet_index(jd_ut)
 
@@ -113,21 +118,21 @@ def get_can_chi(year, month, day, hour=12, minute=0, tz_offset=7.0, late_zi=Fals
     else:
         bazi_year = year
 
-    year_can_idx, year_chi_idx = year_can_chi(bazi_year)
-    month_can_idx, month_chi_name = month_can_chi(year_can_idx, ti)
+    year_can_idx, year_chi_idx = year_ganzhi(bazi_year)
+    month_can_idx, month_chi_name = month_ganzhi(year_can_idx, ti)
     month_chi_idx = CHI.index(month_chi_name)
 
     day_for_jdn = (year, month, day)
-    if late_zi and hour >= 23:
+    if day_boundary == "zi" and hour >= 23:
         nd = datetime(year, month, day) 
         from datetime import timedelta
         nd2 = nd + timedelta(days=1)
         day_for_jdn = (nd2.year, nd2.month, nd2.day)
 
     jdn = jdn_noon(*day_for_jdn)
-    day_can_idx, day_chi_idx = day_can_chi(jdn)
+    day_can_idx, day_chi_idx = day_ganzhi(jdn)
 
-    hour_can_idx, hour_chi_idx = hour_can_chi(day_can_idx, hour)
+    hour_can_idx, hour_chi_idx = hour_ganzhi(day_can_idx, hour)
 
     return {
         "input": f"{year:04d}-{month:02d}-{day:02d} {hour:02d}:{minute:02d} (UTC+{tz_offset})",
@@ -181,14 +186,20 @@ def main():
                          help="Giờ:phút (HH:MM), mặc định 12:00")
     parser.add_argument("--tz", type=float, default=7.0,
                          help="Múi giờ (số giờ lệch UTC), mặc định 7 (Việt Nam)")
-    parser.add_argument("--late-zi", action="store_true",
-                         help="Áp dụng quy tắc giờ Tý muộn (đổi ngày Can Chi lúc 23:00)")
+    parser.add_argument(
+        "--day-boundary",
+        choices=("zi", "midnight"),
+        default="zi",
+        help="Mốc đổi ngày Can Chi: zi=23:00 (mặc định), midnight=00:00",
+    )
     args = parser.parse_args()
 
     y, m, d = (int(x) for x in args.date.split("-"))
     hh, mm = (int(x) for x in args.time.split(":"))
 
-    result = get_can_chi(y, m, d, hh, mm, tz_offset=args.tz, late_zi=args.late_zi)
+    result = get_ganzhi(
+        y, m, d, hh, mm, tz_offset=args.tz, day_boundary=args.day_boundary
+    )
 
     print(f"Thời điểm      : {result['input']}")
     print(f"Đang trong tiết: {result['tiet_khi_hien_tai']}")

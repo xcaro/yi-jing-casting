@@ -11,6 +11,8 @@
     "changed_lines": true,
     "line_comparison": true,
     "moving_line_relations": true,
+    "branch_relations": true,
+    "hidden_spirits": true,
     "time_influences": true,
     "legend": true
   }

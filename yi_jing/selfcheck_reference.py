@@ -116,6 +116,21 @@ GENERATES = {"Mộc": "Hỏa", "Hỏa": "Thổ", "Thổ": "Kim", "Kim": "Thủy"
 CONTROLS = {"Mộc": "Thổ", "Thổ": "Thủy", "Thủy": "Hỏa", "Hỏa": "Kim", "Kim": "Mộc"}
 CLASH = {"Tý": "Ngọ", "Ngọ": "Tý", "Sửu": "Mùi", "Mùi": "Sửu", "Dần": "Thân", "Thân": "Dần", "Mão": "Dậu", "Dậu": "Mão", "Thìn": "Tuất", "Tuất": "Thìn", "Tỵ": "Hợi", "Hợi": "Tỵ"}
 COMBINE = {"Tý": "Sửu", "Sửu": "Tý", "Dần": "Hợi", "Hợi": "Dần", "Mão": "Tuất", "Tuất": "Mão", "Thìn": "Dậu", "Dậu": "Thìn", "Tỵ": "Thân", "Thân": "Tỵ", "Ngọ": "Mùi", "Mùi": "Ngọ"}
+HARM = {"Tý": "Mùi", "Mùi": "Tý", "Sửu": "Ngọ", "Ngọ": "Sửu", "Dần": "Tỵ", "Tỵ": "Dần", "Mão": "Thìn", "Thìn": "Mão", "Thân": "Hợi", "Hợi": "Thân", "Dậu": "Tuất", "Tuất": "Dậu"}
+BREAK = {"Tý": "Dậu", "Dậu": "Tý", "Sửu": "Thìn", "Thìn": "Sửu", "Dần": "Hợi", "Hợi": "Dần", "Mão": "Ngọ", "Ngọ": "Mão", "Tỵ": "Thân", "Thân": "Tỵ", "Mùi": "Tuất", "Tuất": "Mùi"}
+PUNISHMENT_GROUPS = (
+    frozenset(("Dần", "Tỵ", "Thân")),
+    frozenset(("Sửu", "Tuất", "Mùi")),
+    frozenset(("Tý", "Mão")),
+)
+SELF_PUNISHMENT = frozenset(("Thìn", "Ngọ", "Dậu", "Hợi"))
+THREE_HARMONY = {
+    "Thủy": ("Thân", "Tý", "Thìn"),
+    "Kim": ("Tỵ", "Dậu", "Sửu"),
+    "Hỏa": ("Dần", "Ngọ", "Tuất"),
+    "Mộc": ("Hợi", "Mão", "Mùi"),
+}
+SIX_RELATIONS_ORDER = ("Phụ mẫu", "Huynh đệ", "Tử tôn", "Thê tài", "Quan quỷ")
 ADVANCE = {"Hợi": "Tý", "Dần": "Mão", "Tỵ": "Ngọ", "Thân": "Dậu", "Sửu": "Thìn", "Thìn": "Mùi", "Mùi": "Tuất", "Tuất": "Sửu"}
 RETREAT = {changed: original for original, changed in ADVANCE.items()}
 TOMB = {"Mộc": "Mùi", "Hỏa": "Tuất", "Thổ": "Thìn", "Kim": "Sửu", "Thủy": "Thìn"}

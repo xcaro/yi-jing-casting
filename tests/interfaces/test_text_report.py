@@ -22,6 +22,8 @@ SECTION_MARKERS = {
     "changed_lines": "LỤC HÀO QUẺ BIẾN — SƠ → THƯỢNG",
     "line_comparison": "ĐỐI CHIẾU HÀO CHỦ → HÀO BIẾN",
     "moving_line_relations": "QUAN HỆ HÀO ĐỘNG → HÀO BIẾN",
+    "branch_relations": "QUAN HỆ ĐỊA CHI TOÀN QUẺ",
+    "hidden_spirits": "PHỤC THẦN / PHI THẦN",
     "time_influences": "THỜI LỆNH / NHẬT NGUYỆT",
     "legend": "Ký hiệu: ○ Lão dương",
 }
@@ -82,6 +84,34 @@ class TextReportRendererTests(unittest.TestCase):
             (9, 7, 8, 6, 7, 8), {"moving_line_relations": False}
         )
         self.assertNotIn("QUAN HỆ HÀO ĐỘNG → HÀO BIẾN", report)
+
+    def test_report_displays_branch_relations_and_three_harmony_state(self):
+        report = self.render((6, 6, 6, 6, 6, 6))
+        section = report.split("QUAN HỆ ĐỊA CHI TOÀN QUẺ", 1)[1].split(
+            "PHỤC THẦN / PHI THẦN", 1
+        )[0]
+        self.assertIn("Quẻ Lục xung", section)
+        self.assertIn("Lục xung", section)
+        self.assertIn("Tam hình", section)
+        self.assertIn("Kim [quẻ chủ]", section)
+        self.assertIn("THÀNH CỤC", section)
+        self.assertIn("không quét toàn cục theo policy mặc định", section)
+
+    def test_report_displays_hidden_flying_relation_and_both_statuses(self):
+        report = self.render((8, 8, 8, 8, 8, 7))
+        section = report.split("PHỤC THẦN / PHI THẦN", 1)[1].split(
+            "THỜI LỆNH / NHẬT NGUYỆT", 1
+        )[0]
+        self.assertIn("Lục thân vắng : Huynh đệ", section)
+        self.assertIn("Phục Huynh đệ Nhâm Thân", section)
+        self.assertIn("Phi Tử tôn Bính Tý", section)
+        self.assertIn("Phục sinh Phi", section)
+        self.assertIn("Trạng thái Phục:", section)
+        self.assertIn("Trạng thái Phi :", section)
+
+    def test_report_explains_when_no_hidden_spirit_is_needed(self):
+        report = self.render((7, 7, 7, 7, 7, 7))
+        self.assertIn("hiện đủ năm Lục thân; không đặt Phục thần", report)
 
     def test_report_displays_full_changed_metadata(self):
         report = self.render((9, 7, 7, 7, 7, 7))

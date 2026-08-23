@@ -16,6 +16,8 @@ REPORT_SECTION_KEYS = (
     "changed_lines",
     "line_comparison",
     "moving_line_relations",
+    "branch_relations",
+    "hidden_spirits",
     "time_influences",
     "legend",
 )
@@ -34,6 +36,8 @@ class ReportSections:
     changed_lines: bool = True
     line_comparison: bool = True
     moving_line_relations: bool = True
+    branch_relations: bool = True
+    hidden_spirits: bool = True
     time_influences: bool = True
     legend: bool = True
 

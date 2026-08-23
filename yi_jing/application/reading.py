@@ -2,8 +2,11 @@ from __future__ import annotations
 
 from yi_jing.domain.models import AnalyzedLine, CalendarContext, Hexagram, Reading
 from yi_jing.domain.rules import (
+    BranchRelationPolicy,
     DayClashPolicy,
     analyze_line_status,
+    analyze_hexagram_branch_relations,
+    build_hidden_spirits,
     build_rows,
     classify_moving_line_relation,
     metadata_for,
@@ -20,6 +23,8 @@ class ReadingBuilder:
         hexagram: Hexagram,
         calendar: CalendarContext,
         policy: str | DayClashPolicy = "strength",
+        *,
+        branch_policy: BranchRelationPolicy | None = None,
     ) -> Reading:
         resolved = resolve_day_clash_policy(policy)
         primary_metadata = metadata_for(hexagram)
@@ -51,6 +56,16 @@ class ReadingBuilder:
             for primary, changed_row in zip(primary_rows, changed_rows)
             if primary.is_moving
         )
+        branch_relations = analyze_hexagram_branch_relations(
+            analyzed_rows, changed_rows, policy=branch_policy
+        )
+        missing_relations, hidden_spirits = build_hidden_spirits(
+            analyzed_rows,
+            primary_metadata,
+            calendar.day.stem,
+            calendar.day.branch,
+            calendar.month.branch,
+        )
         policy_name = policy if isinstance(policy, str) else "custom"
         return Reading(
             primary=hexagram,
@@ -61,5 +76,8 @@ class ReadingBuilder:
             primary_rows=analyzed_rows,
             changed_rows=changed_rows,
             moving_relations=relations,
+            branch_relations=branch_relations,
+            missing_relations=missing_relations,
+            hidden_spirits=hidden_spirits,
             day_clash_policy=policy_name,
         )

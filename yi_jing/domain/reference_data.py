@@ -49,6 +49,57 @@ BRANCH_COMBINE = {
     "Tỵ": "Thân", "Thân": "Tỵ", "Ngọ": "Mùi", "Mùi": "Ngọ",
 }
 
+# Tương hại và tương phá. Các bảng được khai báo hai chiều để mọi phép tra
+# cặp địa chi có cùng một cách dùng như BRANCH_CLASH/BRANCH_COMBINE.
+BRANCH_HARM = {
+    "Tý": "Mùi", "Mùi": "Tý", "Sửu": "Ngọ", "Ngọ": "Sửu",
+    "Dần": "Tỵ", "Tỵ": "Dần", "Mão": "Thìn", "Thìn": "Mão",
+    "Thân": "Hợi", "Hợi": "Thân", "Dậu": "Tuất", "Tuất": "Dậu",
+}
+BRANCH_BREAK = {
+    "Tý": "Dậu", "Dậu": "Tý", "Sửu": "Thìn", "Thìn": "Sửu",
+    "Dần": "Hợi", "Hợi": "Dần", "Mão": "Ngọ", "Ngọ": "Mão",
+    "Tỵ": "Thân", "Thân": "Tỵ", "Mùi": "Tuất", "Tuất": "Mùi",
+}
+
+# Tam hình được xét theo cặp trong hai bộ ba, cộng cặp Tý–Mão. Tự hình cần
+# hai hào khác vị trí cùng mang một trong bốn chi bên dưới.
+THREE_PUNISHMENT_GROUPS = (
+    ("Dần", "Tỵ", "Thân"),
+    ("Sửu", "Tuất", "Mùi"),
+    ("Tý", "Mão"),
+)
+SELF_PUNISHMENT_BRANCHES = ("Thìn", "Ngọ", "Dậu", "Hợi")
+
+# Tam hợp cục, ghi theo hành tạo thành. Điều kiện động/tĩnh để thành cục nằm
+# trong rule engine, tách khỏi bảng tra thuần túy này.
+THREE_HARMONY_GROUPS = {
+    "Thủy": ("Thân", "Tý", "Thìn"),
+    "Kim": ("Tỵ", "Dậu", "Sửu"),
+    "Hỏa": ("Dần", "Ngọ", "Tuất"),
+    "Mộc": ("Hợi", "Mão", "Mùi"),
+}
+
+SIX_RELATIONS_ORDER = ("Phụ mẫu", "Huynh đệ", "Tử tôn", "Thê tài", "Quan quỷ")
+
+BRANCH_PAIR_RELATION_DEFINITIONS = {
+    "Lục hợp": "Hai địa chi thuộc một cặp BRANCH_COMBINE.",
+    "Lục xung": "Hai địa chi thuộc một cặp BRANCH_CLASH.",
+    "Tam hình": "Hai địa chi khác nhau cùng thuộc một bộ THREE_PUNISHMENT_GROUPS.",
+    "Tự hình": "Hai hào khác vị trí có cùng chi Thìn, Ngọ, Dậu hoặc Hợi.",
+    "Tương hại": "Hai địa chi thuộc một cặp BRANCH_HARM.",
+    "Tương phá": "Hai địa chi thuộc một cặp BRANCH_BREAK.",
+}
+
+THREE_HARMONY_FORMATION_DEFINITIONS = {
+    "three-primary-moving": "Đủ ba chi trên quẻ chủ và cả ba chi được hào động/ám động kích hoạt.",
+    "two-primary-moving-one-static": "Đủ ba chi trên quẻ chủ, hai chi được hào động/ám động kích hoạt.",
+    "inner-transformation": "Hào 1 và 3 động; các chi chủ/biến tại hai vị trí hợp đủ bộ.",
+    "outer-transformation": "Hào 4 và 6 động; các chi chủ/biến tại hai vị trí hợp đủ bộ.",
+    "insufficient-active-lines": "Đủ ba chi nhưng có ít hơn hai hào động/ám động.",
+    "missing-one-branch": "Mới có hai chi; thiếu một chi nên chưa thành cục.",
+}
+
 # Tiến/thoái thần: tám cặp cùng ngũ hành dùng cho hào động → hào biến.
 ADVANCING_BRANCH = {
     "Hợi": "Tý", "Dần": "Mão", "Tỵ": "Ngọ", "Thân": "Dậu",

@@ -18,6 +18,7 @@ from yi_jing.infrastructure.calendar import SwissEphemerisCalendarProvider
 from yi_jing.selfcheck_reference import (
     ABSOLUTE,
     ADVANCE,
+    BREAK,
     BRANCH_ELEMENT,
     CLASH,
     COMBINE,
@@ -25,12 +26,17 @@ from yi_jing.selfcheck_reference import (
     DAY_BRANCH,
     EMPTY_BRANCHES,
     GENERATES,
+    HARM,
     METADATA_BY_BITS,
     MONTH_BRANCH,
     NAJIA_BRANCHES,
     NAJIA_STEMS,
     RETREAT,
+    PUNISHMENT_GROUPS,
+    SELF_PUNISHMENT,
+    SIX_RELATIONS_ORDER,
     SIX_GODS,
+    THREE_HARMONY,
     TOMB,
 )
 
@@ -106,7 +112,7 @@ def _influence_relation(line_branch: str, source_branch: str) -> str:
     }[_element_relation(BRANCH_ELEMENT[source_branch], BRANCH_ELEMENT[line_branch])]
 
 
-def _status(branch: str, *, moving: bool) -> dict:
+def _status(branch: str, *, moving: bool, classify_day_clash: bool = True) -> dict:
     month_relation = _influence_relation(branch, MONTH_BRANCH)
     day_relation = _influence_relation(branch, DAY_BRANCH)
     state = {
@@ -121,10 +127,10 @@ def _status(branch: str, *, moving: bool) -> dict:
     empty = branch in EMPTY_BRANCHES
     month_break = CLASH[MONTH_BRANCH] == branch
     day_clash = CLASH[DAY_BRANCH] == branch
-    hidden_moving = day_clash and not moving and (
+    hidden_moving = classify_day_clash and day_clash and not moving and (
         state in ("Vượng", "Tướng") or day_relation in ("sinh", "dong_hanh")
     )
-    day_break = day_clash and not moving and not hidden_moving
+    day_break = classify_day_clash and day_clash and not moving and not hidden_moving
     labels = [
         {
             "lam": "Lâm Nguyệt kiến",
@@ -258,6 +264,197 @@ def _moving_relation(primary: dict, changed: dict) -> dict:
     }
 
 
+def _branch_ref(row: dict, source: str, *, hidden_moving: bool = False) -> dict:
+    return {
+        "source": source,
+        "position": row["hao"],
+        "branch": row["branch"],
+        "moving": row["dong"],
+        "hidden_moving": hidden_moving,
+    }
+
+
+def _branch_pair(first: dict, second: dict) -> dict | None:
+    flags = {
+        "six_combine": COMBINE[first["branch"]] == second["branch"],
+        "six_clash": CLASH[first["branch"]] == second["branch"],
+        "three_punishment": (
+            first["branch"] != second["branch"]
+            and any(
+                {first["branch"], second["branch"]}.issubset(group)
+                for group in PUNISHMENT_GROUPS
+            )
+        ),
+        "self_punishment": (
+            first["branch"] == second["branch"]
+            and first["branch"] in SELF_PUNISHMENT
+            and first["position"] != second["position"]
+        ),
+        "harm": HARM[first["branch"]] == second["branch"],
+        "branch_break": BREAK[first["branch"]] == second["branch"],
+    }
+    labels = [
+        label
+        for flag, label in (
+            ("six_combine", "Lục hợp"),
+            ("six_clash", "Lục xung"),
+            ("three_punishment", "Tam hình"),
+            ("self_punishment", "Tự hình"),
+            ("harm", "Tương hại"),
+            ("branch_break", "Tương phá"),
+        )
+        if flags[flag]
+    ]
+    if not labels:
+        return None
+    return {"first": first, "second": second, **flags, "labels": labels}
+
+
+def _branch_pairs(pairs) -> list[dict]:
+    return [relation for pair in pairs if (relation := _branch_pair(*pair)) is not None]
+
+
+def _three_harmonies(primary_refs: list[dict], changed_refs: list[dict]) -> list[dict]:
+    results = []
+    for element, branches in THREE_HARMONY.items():
+        members = [ref for ref in primary_refs if ref["branch"] in branches]
+        present = tuple(
+            branch for branch in branches if any(ref["branch"] == branch for ref in members)
+        )
+        missing = tuple(branch for branch in branches if branch not in present)
+        if len(present) < 2:
+            continue
+        active_branches = {
+            ref["branch"]
+            for ref in members
+            if ref["moving"] or ref["hidden_moving"]
+        }
+        if not missing and len(active_branches) >= 2:
+            formed = True
+            rule = (
+                "three-primary-moving"
+                if len(active_branches) >= 3
+                else "two-primary-moving-one-static"
+            )
+        elif missing:
+            formed = False
+            rule = "missing-one-branch"
+        else:
+            formed = False
+            rule = "insufficient-active-lines"
+        results.append(
+            {
+                "element": element,
+                "branches": branches,
+                "members": members,
+                "present_branches": present,
+                "missing_branches": missing,
+                "scope": "primary",
+                "formed": formed,
+                "formation_rule": rule,
+            }
+        )
+
+    for positions, scope in (((1, 3), "inner-transformation"), ((4, 6), "outer-transformation")):
+        if not all(primary_refs[position - 1]["moving"] for position in positions):
+            continue
+        candidates = [
+            ref for ref in (*primary_refs, *changed_refs) if ref["position"] in positions
+        ]
+        for element, branches in THREE_HARMONY.items():
+            members = [ref for ref in candidates if ref["branch"] in branches]
+            present = tuple(
+                branch for branch in branches if any(ref["branch"] == branch for ref in members)
+            )
+            if set(present) == set(branches):
+                results.append(
+                    {
+                        "element": element,
+                        "branches": branches,
+                        "members": members,
+                        "present_branches": present,
+                        "missing_branches": (),
+                        "scope": scope,
+                        "formed": True,
+                        "formation_rule": scope,
+                    }
+                )
+    return results
+
+
+def _branch_relations(primary: list[dict], changed: list[dict]) -> dict:
+    primary_refs = [
+        _branch_ref(
+            row,
+            "primary",
+            hidden_moving=_status(row["branch"], moving=row["dong"])["am_dong"],
+        )
+        for row in primary
+    ]
+    changed_refs = [_branch_ref(row, "changed") for row in changed]
+    for ref, source in zip(changed_refs, primary):
+        ref["moving"] = source["dong"]
+    corresponding = [(primary_refs[index], primary_refs[index + 3]) for index in range(3)]
+    return {
+        "primary_pairs": _branch_pairs(itertools.combinations(primary_refs, 2)),
+        "primary_changed_pairs": _branch_pairs(
+            (primary_refs[index], changed_refs[index])
+            for index in range(6)
+            if primary_refs[index]["moving"]
+        ),
+        "changed_pairs": [],
+        "three_harmonies": _three_harmonies(primary_refs, changed_refs),
+        "six_combine_hexagram": all(
+            COMBINE[first["branch"]] == second["branch"]
+            for first, second in corresponding
+        ),
+        "six_clash_hexagram": all(
+            CLASH[first["branch"]] == second["branch"]
+            for first, second in corresponding
+        ),
+        "changed_pairs_evaluated": False,
+    }
+
+
+def _hidden_spirits(primary: list[dict], primary_metadata: dict) -> tuple[list[str], list[dict]]:
+    present = {row["luc_than"] for row in primary}
+    missing = [relation for relation in SIX_RELATIONS_ORDER if relation not in present]
+    pure_bits = next(
+        bits
+        for bits, metadata in METADATA_BY_BITS.items()
+        if metadata["palace"] == primary_metadata["palace"] and metadata["rank"] == 1
+    )
+    pure_values = tuple(7 if pure_bits & (1 << index) else 8 for index in range(6))
+    pure_rows = _rows(pure_bits, pure_values, primary_metadata["palace_element"])
+    relation_labels = {
+        "source_generates_line": ("flying_generates_hidden", "Phi sinh Phục"),
+        "line_generates_source": ("hidden_generates_flying", "Phục sinh Phi"),
+        "source_controls_line": ("flying_controls_hidden", "Phi khắc Phục"),
+        "line_controls_source": ("hidden_controls_flying", "Phục khắc Phi"),
+    }
+    spirits = []
+    for missing_relation in missing:
+        hidden = dict(next(row for row in pure_rows if row["luc_than"] == missing_relation))
+        hidden["than"] = ""
+        flying = primary[hidden["hao"] - 1]
+        relation, label = relation_labels[
+            _element_relation(flying["element"], hidden["element"])
+        ]
+        spirits.append(
+            {
+                "hidden_row": hidden,
+                "hidden_status": _status(
+                    hidden["branch"], moving=False, classify_day_clash=False
+                ),
+                "flying_row": flying,
+                "flying_status": _status(flying["branch"], moving=flying["dong"]),
+                "relation": relation,
+                "relation_label": label,
+            }
+        )
+    return missing, spirits
+
+
 def _bits(values: tuple[int, ...]) -> int:
     return sum(1 << index for index, value in enumerate(values) if value in (7, 9))
 
@@ -325,6 +522,70 @@ def _relation_snapshot(relation) -> dict:
     }
 
 
+def _branch_ref_snapshot(ref) -> dict:
+    return {
+        "source": ref.source,
+        "position": ref.position,
+        "branch": ref.branch,
+        "moving": ref.moving,
+        "hidden_moving": ref.hidden_moving,
+    }
+
+
+def _branch_pair_snapshot(relation) -> dict:
+    return {
+        "first": _branch_ref_snapshot(relation.first),
+        "second": _branch_ref_snapshot(relation.second),
+        "six_combine": relation.six_combine,
+        "six_clash": relation.six_clash,
+        "three_punishment": relation.three_punishment,
+        "self_punishment": relation.self_punishment,
+        "harm": relation.harm,
+        "branch_break": relation.branch_break,
+        "labels": list(relation.labels),
+    }
+
+
+def _three_harmony_snapshot(result) -> dict:
+    return {
+        "element": result.element,
+        "branches": result.branches,
+        "members": [_branch_ref_snapshot(ref) for ref in result.members],
+        "present_branches": result.present_branches,
+        "missing_branches": result.missing_branches,
+        "scope": result.scope,
+        "formed": result.formed,
+        "formation_rule": result.formation_rule,
+    }
+
+
+def _branch_relations_snapshot(relations) -> dict:
+    return {
+        "primary_pairs": [_branch_pair_snapshot(pair) for pair in relations.primary_pairs],
+        "primary_changed_pairs": [
+            _branch_pair_snapshot(pair) for pair in relations.primary_changed_pairs
+        ],
+        "changed_pairs": [_branch_pair_snapshot(pair) for pair in relations.changed_pairs],
+        "three_harmonies": [
+            _three_harmony_snapshot(result) for result in relations.three_harmonies
+        ],
+        "six_combine_hexagram": relations.six_combine_hexagram,
+        "six_clash_hexagram": relations.six_clash_hexagram,
+        "changed_pairs_evaluated": relations.changed_pairs_evaluated,
+    }
+
+
+def _hidden_spirit_snapshot(spirit) -> dict:
+    return {
+        "hidden_row": _row_snapshot(spirit.hidden_row),
+        "hidden_status": _status_snapshot(spirit.hidden_status),
+        "flying_row": _row_snapshot(spirit.flying_line.row),
+        "flying_status": _status_snapshot(spirit.flying_line.status),
+        "relation": spirit.relation,
+        "relation_label": spirit.relation_label,
+    }
+
+
 def _check_reading(recorder: _Recorder, case: str, reading, values: tuple[int, ...]) -> bool:
     passed = True
     primary_bits = _bits(values)
@@ -363,7 +624,30 @@ def _check_reading(recorder: _Recorder, case: str, reading, values: tuple[int, .
         if primary["dong"]
     ]
     actual_relations = [_relation_snapshot(relation) for relation in reading.moving_relations]
-    passed = recorder.equal(case, "moving_relations", actual_relations, expected_relations) and passed
+    passed = recorder.equal(
+        case, "moving_relations", actual_relations, expected_relations
+    ) and passed
+
+    expected_branch_relations = _branch_relations(expected_primary, expected_changed)
+    passed = recorder.equal(
+        case,
+        "branch_relations",
+        _branch_relations_snapshot(reading.branch_relations),
+        expected_branch_relations,
+    ) and passed
+
+    expected_missing, expected_hidden = _hidden_spirits(
+        expected_primary, primary_metadata
+    )
+    passed = recorder.equal(
+        case, "missing_relations", list(reading.missing_relations), expected_missing
+    ) and passed
+    passed = recorder.equal(
+        case,
+        "hidden_spirits",
+        [_hidden_spirit_snapshot(spirit) for spirit in reading.hidden_spirits],
+        expected_hidden,
+    ) and passed
     return passed
 
 

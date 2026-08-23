@@ -217,6 +217,136 @@ class MovingLineRelation:
         if len(self.labels) != len(set(self.labels)):
             raise ValueError("Nhãn quan hệ hào động không được trùng")
 
+
+@dataclass(frozen=True, slots=True)
+class BranchLineRef:
+    """A branch occurrence participating in a whole-reading relation."""
+
+    source: str
+    position: int
+    branch: str
+    moving: bool = False
+    hidden_moving: bool = False
+
+    def __post_init__(self) -> None:
+        from yi_jing.domain.data import BRANCHES
+
+        if self.source not in ("primary", "changed"):
+            raise ValueError("Nguồn hào phải là 'primary' hoặc 'changed'")
+        if not 1 <= self.position <= 6:
+            raise ValueError("Vị trí hào phải nằm trong khoảng 1..6")
+        if self.branch not in BRANCHES:
+            raise ValueError(f"Địa chi không hợp lệ: {self.branch}")
+
+    @property
+    def active(self) -> bool:
+        return self.moving or self.hidden_moving
+
+
+@dataclass(frozen=True, slots=True)
+class BranchPairRelation:
+    first: BranchLineRef
+    second: BranchLineRef
+    six_combine: bool = False
+    six_clash: bool = False
+    three_punishment: bool = False
+    self_punishment: bool = False
+    harm: bool = False
+    branch_break: bool = False
+    labels: tuple[str, ...] = field(default_factory=tuple)
+
+    def __post_init__(self) -> None:
+        if self.first == self.second:
+            raise ValueError("Quan hệ địa chi cần hai lần xuất hiện khác nhau")
+        if not self.labels:
+            raise ValueError("Quan hệ địa chi phải có ít nhất một nhãn")
+        if len(self.labels) != len(set(self.labels)):
+            raise ValueError("Nhãn quan hệ địa chi không được trùng")
+
+    @property
+    def involves_moving_line(self) -> bool:
+        return self.first.moving or self.second.moving
+
+
+@dataclass(frozen=True, slots=True)
+class ThreeHarmonyResult:
+    element: str
+    branches: tuple[str, str, str]
+    members: tuple[BranchLineRef, ...]
+    present_branches: tuple[str, ...]
+    missing_branches: tuple[str, ...]
+    scope: str
+    formed: bool
+    formation_rule: str
+
+    def __post_init__(self) -> None:
+        if self.scope not in (
+            "primary",
+            "inner-transformation",
+            "outer-transformation",
+        ):
+            raise ValueError("Phạm vi Tam hợp không hợp lệ")
+        if len(set(self.present_branches)) < 2:
+            raise ValueError("Ứng viên Tam hợp phải có ít nhất hai chi khác nhau")
+        if set(self.present_branches) | set(self.missing_branches) != set(self.branches):
+            raise ValueError("Các chi hiện diện/thiếu không khớp bộ Tam hợp")
+        if self.formed and self.missing_branches:
+            raise ValueError("Tam hợp thiếu chi không thể thành cục")
+
+    @property
+    def complete(self) -> bool:
+        return not self.missing_branches
+
+
+@dataclass(frozen=True, slots=True)
+class HexagramBranchRelations:
+    primary_pairs: tuple[BranchPairRelation, ...]
+    primary_changed_pairs: tuple[BranchPairRelation, ...]
+    changed_pairs: tuple[BranchPairRelation, ...]
+    three_harmonies: tuple[ThreeHarmonyResult, ...]
+    six_combine_hexagram: bool = False
+    six_clash_hexagram: bool = False
+    changed_pairs_evaluated: bool = False
+
+    @property
+    def moving_pairs(self) -> tuple[BranchPairRelation, ...]:
+        return tuple(
+            relation
+            for relation in (
+                *self.primary_pairs,
+                *self.primary_changed_pairs,
+                *self.changed_pairs,
+            )
+            if relation.involves_moving_line
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class HiddenSpirit:
+    """A missing Six Relation borrowed from the pure hexagram of its palace."""
+
+    hidden_row: SixLineRow
+    hidden_status: LineTimeStatus
+    flying_line: AnalyzedLine
+    relation: str
+    relation_label: str
+
+    def __post_init__(self) -> None:
+        if self.hidden_row.position != self.flying_line.row.position:
+            raise ValueError("Phi thần và Phục thần phải ở cùng vị trí")
+        valid = {
+            "flying_generates_hidden",
+            "hidden_generates_flying",
+            "flying_controls_hidden",
+            "hidden_controls_flying",
+        }
+        if self.relation not in valid:
+            raise ValueError("Quan hệ Phi–Phục không hợp lệ")
+
+    @property
+    def position(self) -> int:
+        return self.hidden_row.position
+
 @dataclass(frozen=True, slots=True)
 class Reading:
     primary: Hexagram
@@ -227,6 +357,9 @@ class Reading:
     primary_rows: tuple[AnalyzedLine, ...]
     changed_rows: tuple[SixLineRow, ...]
     moving_relations: tuple[MovingLineRelation, ...]
+    branch_relations: HexagramBranchRelations
+    missing_relations: tuple[str, ...]
+    hidden_spirits: tuple[HiddenSpirit, ...]
     day_clash_policy: str = "strength"
 
     def __post_init__(self) -> None:
@@ -236,3 +369,8 @@ class Reading:
             raise ValueError("Quẻ biến không khớp với quẻ chủ")
         if len(self.moving_relations) != len(self.primary.moving_positions):
             raise ValueError("Số quan hệ biến phải bằng số hào động")
+        hidden_relations = tuple(
+            spirit.hidden_row.six_relation for spirit in self.hidden_spirits
+        )
+        if hidden_relations != self.missing_relations:
+            raise ValueError("Phục thần phải khớp các Lục thân vắng mặt")

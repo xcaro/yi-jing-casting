@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import combinations
 
 from yi_jing.domain.data import (
     ADVANCING_BRANCH,
+    BRANCH_BREAK,
     BRANCHES,
     BRANCH_CLASH,
     BRANCH_COMBINE,
     BRANCH_ELEMENT,
+    BRANCH_HARM,
     BRANCH_INDEX,
     ELEMENT_ABSOLUTE_BRANCH,
     ELEMENT_CONTROLS,
@@ -20,16 +23,26 @@ from yi_jing.domain.data import (
     PALACE_MAP,
     RETREATING_BRANCH,
     SEASONAL_STATE_RULES,
+    SELF_PUNISHMENT_BRANCHES,
+    SIX_RELATIONS_ORDER,
     SIX_GODS_BY_STEM,
     SIX_GODS_ORDER,
     STEMS,
+    THREE_HARMONY_GROUPS,
+    THREE_PUNISHMENT_GROUPS,
 )
 from yi_jing.domain.models import (
+    AnalyzedLine,
+    BranchLineRef,
+    BranchPairRelation,
     Hexagram,
+    HexagramBranchRelations,
     HexagramMetadata,
+    HiddenSpirit,
     LineTimeStatus,
     MovingLineRelation,
     SixLineRow,
+    ThreeHarmonyResult,
 )
 
 
@@ -49,6 +62,20 @@ DAY_CLASH_POLICIES = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class BranchRelationPolicy:
+    """School-dependent switches for whole-hexagram branch relations."""
+
+    include_changed_pairs: bool = False
+    count_hidden_moving: bool = True
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.include_changed_pairs, bool):
+            raise ValueError("include_changed_pairs phải là true/false")
+        if not isinstance(self.count_hidden_moving, bool):
+            raise ValueError("count_hidden_moving phải là true/false")
+
+
 def resolve_day_clash_policy(policy: str | DayClashPolicy) -> DayClashPolicy:
     if isinstance(policy, DayClashPolicy):
         return policy
@@ -57,6 +84,16 @@ def resolve_day_clash_policy(policy: str | DayClashPolicy) -> DayClashPolicy:
     except (KeyError, TypeError) as exc:
         choices = ", ".join(DAY_CLASH_POLICIES)
         raise ValueError(f"day_clash_policy phải là một trong: {choices}") from exc
+
+
+def resolve_branch_relation_policy(
+    policy: BranchRelationPolicy | None,
+) -> BranchRelationPolicy:
+    if policy is None:
+        return BranchRelationPolicy()
+    if not isinstance(policy, BranchRelationPolicy):
+        raise ValueError("branch_relation_policy phải là BranchRelationPolicy")
+    return policy
 
 
 def palace_world_to_shiying(rank: int) -> tuple[int, int]:
@@ -276,6 +313,258 @@ def build_rows(
             )
         )
     return tuple(rows)
+
+
+def classify_branch_pair(
+    first: BranchLineRef,
+    second: BranchLineRef,
+) -> BranchPairRelation | None:
+    """Return every direct branch relation shared by two line occurrences."""
+
+    flags = {
+        "six_combine": BRANCH_COMBINE[first.branch] == second.branch,
+        "six_clash": BRANCH_CLASH[first.branch] == second.branch,
+        "three_punishment": (
+            first.branch != second.branch
+            and any(
+                {first.branch, second.branch}.issubset(group)
+                for group in THREE_PUNISHMENT_GROUPS
+            )
+        ),
+        "self_punishment": (
+            first.branch == second.branch
+            and first.branch in SELF_PUNISHMENT_BRANCHES
+            and first.position != second.position
+        ),
+        "harm": BRANCH_HARM[first.branch] == second.branch,
+        "branch_break": BRANCH_BREAK[first.branch] == second.branch,
+    }
+    labels = tuple(
+        label
+        for flag, label in (
+            ("six_combine", "Lục hợp"),
+            ("six_clash", "Lục xung"),
+            ("three_punishment", "Tam hình"),
+            ("self_punishment", "Tự hình"),
+            ("harm", "Tương hại"),
+            ("branch_break", "Tương phá"),
+        )
+        if flags[flag]
+    )
+    if not labels:
+        return None
+    return BranchPairRelation(first=first, second=second, labels=labels, **flags)
+
+
+def _relations_for_pairs(
+    pairs,
+) -> tuple[BranchPairRelation, ...]:
+    return tuple(
+        relation
+        for first, second in pairs
+        if (relation := classify_branch_pair(first, second)) is not None
+    )
+
+
+def _three_harmony_results(
+    primary_refs: tuple[BranchLineRef, ...],
+    changed_refs: tuple[BranchLineRef, ...],
+) -> tuple[ThreeHarmonyResult, ...]:
+    results: list[ThreeHarmonyResult] = []
+    for element, branches in THREE_HARMONY_GROUPS.items():
+        branch_set = set(branches)
+        members = tuple(ref for ref in primary_refs if ref.branch in branch_set)
+        present = tuple(
+            branch
+            for branch in branches
+            if any(ref.branch == branch for ref in members)
+        )
+        missing = tuple(branch for branch in branches if branch not in present)
+        if len(present) >= 2:
+            active_branches = {ref.branch for ref in members if ref.active}
+            if not missing and len(active_branches) >= 2:
+                rule = (
+                    "three-primary-moving"
+                    if len(active_branches) >= 3
+                    else "two-primary-moving-one-static"
+                )
+                formed = True
+            elif missing:
+                rule = "missing-one-branch"
+                formed = False
+            else:
+                rule = "insufficient-active-lines"
+                formed = False
+            results.append(
+                ThreeHarmonyResult(
+                    element=element,
+                    branches=branches,
+                    members=members,
+                    present_branches=present,
+                    missing_branches=missing,
+                    scope="primary",
+                    formed=formed,
+                    formation_rule=rule,
+                )
+            )
+
+    for positions, scope, rule in (
+        ((1, 3), "inner-transformation", "inner-transformation"),
+        ((4, 6), "outer-transformation", "outer-transformation"),
+    ):
+        if not all(primary_refs[position - 1].moving for position in positions):
+            continue
+        candidates = tuple(
+            ref
+            for ref in (*primary_refs, *changed_refs)
+            if ref.position in positions
+        )
+        for element, branches in THREE_HARMONY_GROUPS.items():
+            branch_set = set(branches)
+            members = tuple(ref for ref in candidates if ref.branch in branch_set)
+            present = tuple(
+                branch for branch in branches if any(ref.branch == branch for ref in members)
+            )
+            if set(present) == branch_set:
+                results.append(
+                    ThreeHarmonyResult(
+                        element=element,
+                        branches=branches,
+                        members=members,
+                        present_branches=present,
+                        missing_branches=(),
+                        scope=scope,
+                        formed=True,
+                        formation_rule=rule,
+                    )
+                )
+    return tuple(results)
+
+
+def analyze_hexagram_branch_relations(
+    primary_lines: tuple[AnalyzedLine, ...],
+    changed_rows: tuple[SixLineRow, ...],
+    *,
+    policy: BranchRelationPolicy | None = None,
+) -> HexagramBranchRelations:
+    resolved = resolve_branch_relation_policy(policy)
+    primary_refs = tuple(
+        BranchLineRef(
+            source="primary",
+            position=line.row.position,
+            branch=line.row.branch,
+            moving=line.row.is_moving,
+            hidden_moving=(
+                line.status.hidden_moving if resolved.count_hidden_moving else False
+            ),
+        )
+        for line in primary_lines
+    )
+    changed_refs = tuple(
+        BranchLineRef(
+            source="changed",
+            position=row.position,
+            branch=row.branch,
+            moving=primary_lines[row.position - 1].row.is_moving,
+        )
+        for row in changed_rows
+    )
+
+    primary_pairs = _relations_for_pairs(combinations(primary_refs, 2))
+    primary_changed_pairs = _relations_for_pairs(
+        (primary_refs[index], changed_refs[index])
+        for index in range(6)
+        if primary_refs[index].moving
+    )
+    changed_pairs = (
+        _relations_for_pairs(combinations(changed_refs, 2))
+        if resolved.include_changed_pairs
+        else ()
+    )
+    corresponding = tuple(
+        (primary_refs[index], primary_refs[index + 3]) for index in range(3)
+    )
+    return HexagramBranchRelations(
+        primary_pairs=primary_pairs,
+        primary_changed_pairs=primary_changed_pairs,
+        changed_pairs=changed_pairs,
+        three_harmonies=_three_harmony_results(primary_refs, changed_refs),
+        six_combine_hexagram=all(
+            BRANCH_COMBINE[first.branch] == second.branch
+            for first, second in corresponding
+        ),
+        six_clash_hexagram=all(
+            BRANCH_CLASH[first.branch] == second.branch
+            for first, second in corresponding
+        ),
+        changed_pairs_evaluated=resolved.include_changed_pairs,
+    )
+
+
+def build_hidden_spirits(
+    primary_lines: tuple[AnalyzedLine, ...],
+    primary_metadata: HexagramMetadata,
+    day_stem: str,
+    day_branch: str,
+    month_branch: str,
+) -> tuple[tuple[str, ...], tuple[HiddenSpirit, ...]]:
+    """Borrow absent Six Relations from the pure hexagram of the palace."""
+
+    present = {line.row.six_relation for line in primary_lines}
+    missing = tuple(relation for relation in SIX_RELATIONS_ORDER if relation not in present)
+    if not missing:
+        return (), ()
+
+    pure_bits = next(
+        bits
+        for bits, info in PALACE_MAP.items()
+        if info["palace"] == primary_metadata.palace and info["rank"] == 1
+    )
+    pure_values = tuple(7 if pure_bits & (1 << index) else 8 for index in range(6))
+    pure_rows = build_rows(
+        Hexagram.from_values(pure_values), day_stem, primary_metadata.palace_element
+    )
+    relation_labels = {
+        "source_generates_line": ("flying_generates_hidden", "Phi sinh Phục"),
+        "line_generates_source": ("hidden_generates_flying", "Phục sinh Phi"),
+        "source_controls_line": ("flying_controls_hidden", "Phi khắc Phục"),
+        "line_controls_source": ("hidden_controls_flying", "Phục khắc Phi"),
+    }
+    spirits = []
+    for missing_relation in missing:
+        source_row = next(row for row in pure_rows if row.six_relation == missing_relation)
+        hidden_row = SixLineRow(
+            position=source_row.position,
+            value=source_row.value,
+            branch=source_row.branch,
+            stem=source_row.stem,
+            element=source_row.element,
+            six_relation=source_row.six_relation,
+            role="",
+            god=source_row.god,
+        )
+        flying_line = primary_lines[hidden_row.position - 1]
+        elemental = element_relation(flying_line.row.element, hidden_row.element)
+        try:
+            relation, label = relation_labels[elemental]
+        except KeyError as exc:
+            raise RuntimeError("Phi thần và Phục thần không thể đồng hành") from exc
+        spirits.append(
+            HiddenSpirit(
+                hidden_row=hidden_row,
+                hidden_status=analyze_line_status(
+                    hidden_row,
+                    day_stem,
+                    day_branch,
+                    month_branch,
+                    policy="clash-only",
+                ),
+                flying_line=flying_line,
+                relation=relation,
+                relation_label=label,
+            )
+        )
+    return missing, tuple(spirits)
 
 
 def classify_moving_line_relation(

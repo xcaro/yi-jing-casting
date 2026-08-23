@@ -5,6 +5,7 @@ from io import StringIO
 from yi_jing.domain.config import coerce_report_sections
 from yi_jing.domain.reference_data import TRIGRAM_HAN
 from yi_jing.domain.models import (
+    BranchLineRef,
     Hexagram,
     HexagramMetadata,
     LineTimeStatus,
@@ -92,6 +93,10 @@ class _TextReportSession:
             self._line_comparison(reading)
         if enabled.moving_line_relations:
             self._moving_line_relations(reading)
+        if enabled.branch_relations:
+            self._branch_relations(reading)
+        if enabled.hidden_spirits:
+            self._hidden_spirits(reading)
 
         if enabled.time_influences:
             self._section("THỜI LỆNH / NHẬT NGUYỆT")
@@ -201,3 +206,115 @@ class _TextReportSession:
                 f"{relation.to_branch} ({relation.to_element})"
             )
             self._print(f"    {' · '.join(relation.labels)}")
+
+    @staticmethod
+    def _branch_ref_text(ref: BranchLineRef) -> str:
+        source = "chủ" if ref.source == "primary" else "biến"
+        return f"{source} Hào {ref.position} {ref.branch}"
+
+    def _print_branch_pairs(self, title, relations) -> None:
+        self._print(f"  {title}:")
+        if not relations:
+            self._print("    Không phát hiện quan hệ.")
+            return
+        for relation in relations:
+            marker = "★ " if relation.involves_moving_line else "  "
+            self._print(
+                f"    {marker}{self._branch_ref_text(relation.first)} ↔ "
+                f"{self._branch_ref_text(relation.second)}: "
+                f"{' · '.join(relation.labels)}"
+            )
+
+    def _branch_relations(self, reading: Reading) -> None:
+        self._section("QUAN HỆ ĐỊA CHI TOÀN QUẺ")
+        relations = reading.branch_relations
+        hexagram_labels = []
+        if relations.six_combine_hexagram:
+            hexagram_labels.append("Quẻ Lục hợp")
+        if relations.six_clash_hexagram:
+            hexagram_labels.append("Quẻ Lục xung")
+        self._print(
+            "  Cấu trúc quẻ  : "
+            + (
+                " · ".join(hexagram_labels)
+                if hexagram_labels
+                else "Không phải quẻ Lục hợp/Lục xung"
+            )
+        )
+        self._print_branch_pairs("Các hào quẻ chủ", relations.primary_pairs)
+        self._print_branch_pairs(
+            "Hào chủ → hào biến cùng vị trí", relations.primary_changed_pairs
+        )
+        if relations.changed_pairs_evaluated:
+            self._print_branch_pairs("Các hào quẻ biến", relations.changed_pairs)
+        else:
+            self._print(
+                "  Các hào quẻ biến: không quét toàn cục theo policy mặc định."
+            )
+
+        self._print("  Tam hợp cục:")
+        if not relations.three_harmonies:
+            self._print("    Không có bộ đủ hai chi để lập ứng viên.")
+        scope_names = {
+            "primary": "quẻ chủ",
+            "inner-transformation": "nội quái chủ/biến",
+            "outer-transformation": "ngoại quái chủ/biến",
+        }
+        rule_names = {
+            "three-primary-moving": "đủ bộ; ba hào động/ám động",
+            "two-primary-moving-one-static": "đủ bộ; hai hào động/ám động",
+            "inner-transformation": "hào 1 và 3 động, biến ra đủ bộ",
+            "outer-transformation": "hào 4 và 6 động, biến ra đủ bộ",
+            "insufficient-active-lines": (
+                "đủ bộ nhưng chưa đủ hai hào động/ám động"
+            ),
+            "missing-one-branch": "thiếu một chi",
+        }
+        for result in relations.three_harmonies:
+            members = ", ".join(self._branch_ref_text(ref) for ref in result.members)
+            state = "THÀNH CỤC" if result.formed else "chưa thành cục"
+            missing = (
+                f"; thiếu {', '.join(result.missing_branches)}"
+                if result.missing_branches
+                else ""
+            )
+            self._print(
+                f"    {result.element} [{scope_names[result.scope]}]: {members}"
+            )
+            self._print(
+                f"      {state} — {rule_names[result.formation_rule]}{missing}."
+            )
+        self._print("  ★ cặp có ít nhất một hào thực sự động.")
+
+    def _hidden_spirits(self, reading: Reading) -> None:
+        self._section("PHỤC THẦN / PHI THẦN")
+        if not reading.hidden_spirits:
+            self._print(
+                "  Quẻ chủ hiện đủ năm Lục thân; không đặt Phục thần."
+            )
+            return
+        self._print(f"  Lục thân vắng : {', '.join(reading.missing_relations)}")
+        for spirit in reading.hidden_spirits:
+            hidden = spirit.hidden_row
+            flying = spirit.flying_line.row
+            flying_state = (
+                "động"
+                if flying.is_moving
+                else "ám động"
+                if spirit.flying_line.status.hidden_moving
+                else "tĩnh"
+            )
+            self._print(
+                f"  Hào {spirit.position}: Phục {hidden.six_relation} "
+                f"{hidden.stem} {hidden.branch} ({hidden.element}, ẩn/tĩnh)"
+            )
+            self._print(
+                f"    Phi {flying.six_relation} {flying.stem} {flying.branch} "
+                f"({flying.element}, {flying_state}) — {spirit.relation_label}"
+            )
+            self._print(
+                f"    Trạng thái Phục: {' · '.join(spirit.hidden_status.labels)}"
+            )
+            self._print(
+                f"    Trạng thái Phi : {' · '.join(spirit.flying_line.status.labels)}"
+            )

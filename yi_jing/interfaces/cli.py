@@ -1,0 +1,128 @@
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Callable, Sequence, TextIO
+
+from yi_jing.application.reading import ReadingBuilder
+from yi_jing.infrastructure.calendar import SwissEphemerisCalendarProvider
+from yi_jing.infrastructure.casting import CoinCaster
+from yi_jing.infrastructure.config import (
+    DEFAULT_REPORT_CONFIG_PATH,
+    JsonReportConfigLoader,
+)
+from yi_jing.interfaces.text_report import TextReportRenderer
+
+
+def build_parser(
+    default_config_path: str | Path = DEFAULT_REPORT_CONFIG_PATH,
+) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Gieo Tam Tiền 3 đồng xu × 6 hào và lập bảng Lục Hào."
+    )
+    parser.add_argument(
+        "--time",
+        help="Thời điểm YYYY-MM-DD HH:MM:SS+07:00. Nếu bỏ trống, dùng thời gian hiện tại.",
+    )
+    parser.add_argument(
+        "--day-boundary",
+        choices=("zi", "midnight"),
+        default="zi",
+        help="Mốc đổi ngày Can Chi: zi=23:00 (mặc định), midnight=00:00.",
+    )
+    parser.add_argument(
+        "--day-clash-policy",
+        choices=("strength", "seasonal-only", "clash-only"),
+        default="strength",
+        help=(
+            "Cách suy Ám động/Nhật phá từ Nhật xung: strength (mặc định), "
+            "seasonal-only hoặc clash-only."
+        ),
+    )
+    parser.add_argument(
+        "--config",
+        default=str(default_config_path),
+        help="File JSON bật/tắt các section của kết quả report.",
+    )
+    return parser
+
+
+class IChingCli:
+    """Production CLI wired directly to the object-oriented application stack."""
+
+    def __init__(
+        self,
+        *,
+        config_loader=None,
+        caster=None,
+        calendar_provider=None,
+        reading_builder=None,
+        renderer=None,
+        now: Callable[[], datetime] | None = None,
+    ) -> None:
+        self.config_loader = config_loader or JsonReportConfigLoader()
+        self.caster = caster or CoinCaster()
+        self.calendar_provider = calendar_provider or SwissEphemerisCalendarProvider()
+        self.reading_builder = reading_builder or ReadingBuilder()
+        self.renderer = renderer or TextReportRenderer()
+        self.now = now or (lambda: datetime.now().astimezone())
+
+    def run(
+        self,
+        argv: Sequence[str] | None = None,
+        *,
+        stream: TextIO | None = None,
+    ) -> None:
+        parser = build_parser()
+        args = parser.parse_args(argv)
+        try:
+            sections = self.config_loader.load(args.config)
+        except ValueError as exc:
+            parser.error(str(exc))
+
+        if args.time:
+            try:
+                timestamp = datetime.fromisoformat(args.time)
+            except ValueError:
+                parser.error(f"Thời điểm không hợp lệ: {args.time}")
+        else:
+            timestamp = self.now()
+
+        hexagram, cast_results = self.caster.cast()
+        output = stream if stream is not None else sys.stdout
+        if sections.casting:
+            self._print_casting(cast_results, output)
+
+        calendar = self.calendar_provider.for_timestamp(
+            timestamp, day_boundary=args.day_boundary
+        )
+        reading = self.reading_builder.build(
+            hexagram, calendar, args.day_clash_policy
+        )
+        print(self.renderer.render(reading, sections), end="", file=output)
+
+    @staticmethod
+    def _print_casting(results, stream: TextIO) -> None:
+        print(file=stream)
+        print("GIEO HÀO — SƠ → THƯỢNG", file=stream)
+        print("-" * 76, file=stream)
+        names = {6: "Lão âm", 7: "Thiếu dương", 8: "Thiếu âm", 9: "Lão dương"}
+        for number, result in enumerate(results, 1):
+            value = int(result.value)
+            faces = " ".join("ngửa" if coin else "sấp" for coin in result.coins)
+            moving = "  ● động" if result.value.is_moving else ""
+            print(
+                f"  Hào {number}  {faces:<18} → {value} · {names[value]}{moving}",
+                file=stream,
+            )
+        print("-" * 76, file=stream)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    return IChingCli().run(argv)
+
+
+if __name__ == "__main__":
+    main()

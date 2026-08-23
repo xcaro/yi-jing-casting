@@ -1,95 +1,112 @@
 import io
-import sys
 import unittest
-from contextlib import redirect_stdout
-from unittest.mock import patch
+from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock, patch
 
-import iching
-from report_config import REPORT_SECTION_KEYS
+from yi_jing.domain.config import ReportSections
+from yi_jing.domain.models import Hexagram, LineValue
+from yi_jing.infrastructure.casting import CastLineResult
+from yi_jing.interfaces.cli import IChingCli
 
 
 class IChingCliTests(unittest.TestCase):
     def setUp(self):
-        self.report_sections = {key: True for key in REPORT_SECTION_KEYS}
+        self.sections = ReportSections()
+        self.config_loader = Mock()
+        self.config_loader.load.return_value = self.sections
+        self.caster = Mock()
+        results = tuple(
+            CastLineResult(LineValue.YOUNG_YANG, (True, False, False))
+            for _ in range(6)
+        )
+        self.hexagram = Hexagram.from_values(result.value for result in results)
+        self.caster.cast.return_value = self.hexagram, results
+        self.calendar = object()
+        self.calendar_provider = Mock()
+        self.calendar_provider.for_timestamp.return_value = self.calendar
+        self.reading = object()
+        self.reading_builder = Mock()
+        self.reading_builder.build.return_value = self.reading
+        self.renderer = Mock()
+        self.renderer.render.return_value = "REPORT\n"
+        self.cli = IChingCli(
+            config_loader=self.config_loader,
+            caster=self.caster,
+            calendar_provider=self.calendar_provider,
+            reading_builder=self.reading_builder,
+            renderer=self.renderer,
+        )
 
     def test_casting_section_has_an_empty_line_before_it(self):
         output = io.StringIO()
-        with (
-            patch.object(sys, "argv", ["iching.py"]),
-            patch.object(
-                iching,
-                "load_report_sections",
-                return_value={key: key == "casting" for key in REPORT_SECTION_KEYS},
-            ),
-            patch.object(iching, "cast_line", return_value=(7, [True, False, False])),
-            patch.object(iching, "print_report"),
-            redirect_stdout(output),
-        ):
-            iching.main()
-
+        self.cli.run([], stream=output)
         self.assertTrue(output.getvalue().startswith("\nGIEO HÀO"))
+        self.assertTrue(output.getvalue().endswith("REPORT\n"))
 
-    def test_zi_boundary_is_the_default(self):
-        argv = [
-            "iching.py",
-            "--time",
-            "2026-08-22 23:30:00+07:00",
-        ]
-        with (
-            patch.object(sys, "argv", argv),
-            patch.object(
-                iching, "load_report_sections", return_value=self.report_sections
-            ),
-            patch.object(iching, "cast_line", return_value=(7, [True, False, False])),
-            patch.object(iching, "print_report") as print_report,
-            redirect_stdout(io.StringIO()),
-        ):
-            iching.main()
+    def test_zi_boundary_and_strength_policy_are_defaults(self):
+        timestamp = "2026-08-22 23:30:00+07:00"
+        self.cli.run(["--time", timestamp], stream=io.StringIO())
 
-        print_report.assert_called_once()
-        self.assertEqual(print_report.call_args.kwargs["day_boundary"], "zi")
-        self.assertEqual(print_report.call_args.kwargs["day_clash_policy"], "strength")
-        self.assertEqual(
-            print_report.call_args.kwargs["report_sections"],
-            self.report_sections,
+        expected_dt = datetime.fromisoformat(timestamp)
+        self.calendar_provider.for_timestamp.assert_called_once_with(
+            expected_dt, day_boundary="zi"
         )
+        self.reading_builder.build.assert_called_once_with(
+            self.hexagram, self.calendar, "strength"
+        )
+        self.renderer.render.assert_called_once_with(self.reading, self.sections)
 
     def test_midnight_boundary_can_be_selected(self):
-        argv = [
-            "iching.py",
-            "--time",
-            "2026-08-22 23:30:00+07:00",
-            "--day-boundary",
-            "midnight",
-        ]
-        with (
-            patch.object(sys, "argv", argv),
-            patch.object(
-                iching, "load_report_sections", return_value=self.report_sections
-            ),
-            patch.object(iching, "cast_line", return_value=(8, [False, True, True])),
-            patch.object(iching, "print_report") as print_report,
-            redirect_stdout(io.StringIO()),
-        ):
-            iching.main()
-
-        print_report.assert_called_once()
-        self.assertEqual(print_report.call_args.kwargs["day_boundary"], "midnight")
+        timestamp = "2026-08-22 23:30:00+07:00"
+        self.cli.run(
+            ["--time", timestamp, "--day-boundary", "midnight"],
+            stream=io.StringIO(),
+        )
+        self.calendar_provider.for_timestamp.assert_called_once_with(
+            datetime.fromisoformat(timestamp), day_boundary="midnight"
+        )
 
     def test_day_clash_policy_can_be_selected(self):
-        argv = ["iching.py", "--day-clash-policy", "clash-only"]
-        with (
-            patch.object(sys, "argv", argv),
-            patch.object(
-                iching, "load_report_sections", return_value=self.report_sections
-            ),
-            patch.object(iching, "cast_line", return_value=(7, [True, False, False])),
-            patch.object(iching, "print_report") as print_report,
-            redirect_stdout(io.StringIO()),
-        ):
-            iching.main()
+        self.cli.run(["--day-clash-policy", "clash-only"], stream=io.StringIO())
+        self.reading_builder.build.assert_called_once_with(
+            self.hexagram, self.calendar, "clash-only"
+        )
 
-        self.assertEqual(print_report.call_args.kwargs["day_clash_policy"], "clash-only")
+    def test_injected_current_time_is_used_when_time_is_omitted(self):
+        now = datetime(2026, 8, 22, 12, tzinfo=timezone(timedelta(hours=7)))
+        cli = IChingCli(
+            config_loader=self.config_loader,
+            caster=self.caster,
+            calendar_provider=self.calendar_provider,
+            reading_builder=self.reading_builder,
+            renderer=self.renderer,
+            now=lambda: now,
+        )
+        cli.run([], stream=io.StringIO())
+        self.calendar_provider.for_timestamp.assert_called_once_with(
+            now, day_boundary="zi"
+        )
+
+    def test_invalid_time_is_reported_before_casting(self):
+        with (
+            patch("sys.stderr", new_callable=io.StringIO) as error_output,
+            self.assertRaises(SystemExit) as error,
+        ):
+            self.cli.run(["--time", "not-a-timestamp"], stream=io.StringIO())
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("Thời điểm không hợp lệ", error_output.getvalue())
+        self.caster.cast.assert_not_called()
+
+    def test_invalid_config_is_reported_before_casting(self):
+        self.config_loader.load.side_effect = ValueError("Không đọc được file config")
+        with (
+            patch("sys.stderr", new_callable=io.StringIO) as error_output,
+            self.assertRaises(SystemExit) as error,
+        ):
+            self.cli.run([], stream=io.StringIO())
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("Không đọc được", error_output.getvalue())
+        self.caster.cast.assert_not_called()
 
 
 if __name__ == "__main__":

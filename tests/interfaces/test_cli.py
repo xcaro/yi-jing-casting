@@ -1,12 +1,14 @@
 import io
+import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from yi_jing.domain.config import ReportSections
 from yi_jing.domain.models import Hexagram, LineValue
 from yi_jing.infrastructure.casting import CastLineResult
-from yi_jing.interfaces.cli import IChingCli
+from yi_jing.interfaces.cli import IChingCli, json_export_filename
 
 
 class IChingCliTests(unittest.TestCase):
@@ -32,6 +34,9 @@ class IChingCliTests(unittest.TestCase):
         self.renderer.render.return_value = "REPORT\n"
         self.json_renderer = Mock()
         self.json_renderer.render.return_value = '{"schema_version": 1}\n'
+        self.export_temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.export_temp.cleanup)
+        self.export_directory = Path(self.export_temp.name)
         self.cli = IChingCli(
             config_loader=self.config_loader,
             caster=self.caster,
@@ -39,6 +44,7 @@ class IChingCliTests(unittest.TestCase):
             reading_builder=self.reading_builder,
             renderer=self.renderer,
             json_renderer=self.json_renderer,
+            export_directory=self.export_directory,
         )
 
     def test_casting_data_reaches_renderer_as_structured_report(self):
@@ -64,13 +70,26 @@ class IChingCliTests(unittest.TestCase):
         self.assertEqual(report.reading, self.reading)
         self.renderer.render.assert_called_once_with(report, self.sections)
 
-    def test_json_format_selects_json_renderer_without_text_prefix(self):
+    def test_json_export_keeps_text_output_and_overwrites_timestamp_file(self):
+        timestamp = "2026-08-22 23:30:00+07:00"
+        export_path = self.export_directory / "yi-jing-20260822-233000+0700.json"
+        export_path.write_text("old content", encoding="utf-8")
         output = io.StringIO()
-        self.cli.run(["--format", "json"], stream=output)
-        self.renderer.render.assert_not_called()
+        self.cli.run(["--time", timestamp, "--export", "json"], stream=output)
+        self.renderer.render.assert_called_once()
         report = self.json_renderer.render.call_args.args[0]
         self.json_renderer.render.assert_called_once_with(report, self.sections)
-        self.assertEqual(output.getvalue(), '{"schema_version": 1}\n')
+        self.assertEqual(output.getvalue(), "REPORT\n")
+        self.assertEqual(
+            export_path.read_text(encoding="utf-8"), '{"schema_version": 1}\n'
+        )
+
+    def test_json_export_filename_uses_cast_timestamp_and_timezone(self):
+        timestamp = datetime.fromisoformat("2026-08-22 23:30:45+07:00")
+        self.assertEqual(
+            json_export_filename(timestamp),
+            "yi-jing-20260822-233045+0700.json",
+        )
 
     def test_midnight_boundary_can_be_selected(self):
         timestamp = "2026-08-22 23:30:00+07:00"

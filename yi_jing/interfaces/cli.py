@@ -50,12 +50,20 @@ def build_parser(
         help="File JSON bật/tắt các section của kết quả report.",
     )
     parser.add_argument(
-        "--format",
-        choices=("text", "json"),
-        default="text",
-        help="Định dạng kết quả: text (mặc định) hoặc JSON schema version 1.",
+        "--export",
+        choices=("json",),
+        help=(
+            "Đồng thời xuất JSON schema version 1 ra file có tên theo "
+            "thời điểm gieo."
+        ),
     )
     return parser
+
+
+def json_export_filename(timestamp: datetime) -> str:
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        timestamp = timestamp.astimezone()
+    return f"yi-jing-{timestamp.strftime('%Y%m%d-%H%M%S%z')}.json"
 
 
 class IChingCli:
@@ -70,6 +78,7 @@ class IChingCli:
         reading_builder=None,
         renderer=None,
         json_renderer=None,
+        export_directory: str | Path = ".",
         now: Callable[[], datetime] | None = None,
     ) -> None:
         self.config_loader = config_loader or JsonReportConfigLoader()
@@ -78,6 +87,7 @@ class IChingCli:
         self.reading_builder = reading_builder or ReadingBuilder()
         self.renderer = renderer or TextReportRenderer()
         self.json_renderer = json_renderer or JsonReportRenderer()
+        self.export_directory = Path(export_directory)
         self.now = now or (lambda: datetime.now().astimezone())
 
     def run(
@@ -111,8 +121,16 @@ class IChingCli:
             hexagram, calendar, args.day_clash_policy
         )
         report = ReadingReport(reading, cast_results, casting_statistics())
-        renderer = self.renderer if args.format == "text" else self.json_renderer
-        print(renderer.render(report, sections), end="", file=output)
+        text_report = self.renderer.render(report, sections)
+        if args.export == "json":
+            export_path = self.export_directory / json_export_filename(timestamp)
+            try:
+                export_path.write_text(
+                    self.json_renderer.render(report, sections), encoding="utf-8"
+                )
+            except OSError as exc:
+                parser.error(f"Không ghi được file export: {export_path}: {exc}")
+        print(text_report, end="", file=output)
 
 
 def main(argv: Sequence[str] | None = None) -> None:

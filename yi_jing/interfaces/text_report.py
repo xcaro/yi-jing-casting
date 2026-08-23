@@ -8,11 +8,12 @@ from yi_jing.domain.models import (
     BranchLineRef,
     Hexagram,
     HexagramMetadata,
-    LineTimeStatus,
     LineValue,
     Reading,
+    ReadingReport,
     SixLineRow,
 )
+from yi_jing.domain.probability import casting_statistics
 from yi_jing.domain.rules import void_branches
 
 
@@ -22,22 +23,45 @@ REPORT_WIDTH = 76
 class TextReportRenderer:
     """Stateless facade that creates an isolated rendering session per call."""
 
-    def render(self, reading: Reading, sections=None) -> str:
-        return _TextReportSession().render(reading, sections)
+    def render(self, report: Reading | ReadingReport, sections=None) -> str:
+        if isinstance(report, Reading):
+            report = ReadingReport(report, (), casting_statistics())
+        return _TextReportSession().render(report, sections)
 
 
 class _TextReportSession:
     """Mutable state scoped to exactly one report render."""
 
-    def render(self, reading: Reading, sections=None) -> str:
+    def render(self, report: ReadingReport, sections=None) -> str:
         self._stream = StringIO()
         enabled = coerce_report_sections(sections)
+        reading = report.reading
 
         if enabled.header:
             self._print()
             self._print("=" * REPORT_WIDTH)
             self._print("KINH DỊCH — TAM TIỀN LỤC HÀO".center(REPORT_WIDTH))
             self._print("=" * REPORT_WIDTH)
+
+        fact_sections = (
+            enabled.casting,
+            enabled.casting_statistics,
+            enabled.ganzhi,
+            enabled.primary_hexagram,
+            enabled.changed_hexagram,
+            enabled.derived_hexagrams,
+            enabled.moving_lines,
+            enabled.primary_lines,
+            enabled.changed_lines,
+            enabled.line_comparison,
+            enabled.time_influences,
+            enabled.legend,
+        )
+        if any(fact_sections):
+            self._category("DỮ KIỆN TÍNH ĐƯỢC")
+
+        if enabled.casting and report.casting:
+            self._casting(report.casting)
 
         if enabled.ganzhi:
             self._section("CAN CHI")
@@ -76,11 +100,6 @@ class _TextReportSession:
             self._six_line_table(
                 "LỤC HÀO QUẺ CHỦ — SƠ → THƯỢNG",
                 tuple(line.row for line in reading.primary_rows),
-                statuses=(
-                    tuple(line.status for line in reading.primary_rows)
-                    if enabled.primary_line_time_statuses
-                    else None
-                ),
                 show_moving=True,
             )
         if enabled.changed_lines:
@@ -94,12 +113,6 @@ class _TextReportSession:
             )
         if enabled.line_comparison:
             self._line_comparison(reading)
-        if enabled.moving_line_relations:
-            self._moving_line_relations(reading)
-        if enabled.branch_relations:
-            self._branch_relations(reading)
-        if enabled.hidden_spirits:
-            self._hidden_spirits(reading)
 
         if enabled.time_influences:
             self._section("THỜI LỆNH / NHẬT NGUYỆT")
@@ -119,9 +132,29 @@ class _TextReportSession:
             self._print("  Vượng suy      : đồng hành=Vượng · tháng sinh=Tướng · sinh tháng=Hưu")
             self._print("                    khắc tháng=Tù · tháng khắc=Tử")
 
+        if enabled.casting_statistics:
+            self._casting_statistics(report.statistics)
+
         if enabled.legend:
             self._print()
             self._print("  Ký hiệu: ○ Lão dương (9, biến âm) · × Lão âm (6, biến dương).")
+
+        inference_sections = (
+            enabled.primary_line_time_statuses,
+            enabled.moving_line_relations,
+            enabled.branch_relations,
+            enabled.hidden_spirits,
+        )
+        if any(inference_sections):
+            self._category("NHÃN SUY RA THEO QUY TẮC")
+        if enabled.primary_line_time_statuses:
+            self._line_time_statuses(reading)
+        if enabled.moving_line_relations:
+            self._moving_line_relations(reading)
+        if enabled.branch_relations:
+            self._branch_relations(reading)
+        if enabled.hidden_spirits:
+            self._hidden_spirits(reading)
 
         return self._stream.getvalue()
 
@@ -132,6 +165,21 @@ class _TextReportSession:
         self._print()
         self._print(title)
         self._print("-" * REPORT_WIDTH)
+
+    def _category(self, title: str) -> None:
+        self._print()
+        self._print(f"[{title}]")
+
+    def _casting(self, results) -> None:
+        self._section("GIEO HÀO — SƠ → THƯỢNG")
+        names = {6: "Lão âm", 7: "Thiếu dương", 8: "Thiếu âm", 9: "Lão dương"}
+        for number, result in enumerate(results, 1):
+            value = int(result.value)
+            faces = " ".join("ngửa" if coin else "sấp" for coin in result.coins)
+            moving = "  ● động" if result.value.is_moving else ""
+            self._print(
+                f"  Hào {number}  {faces:<18} → {value} · {names[value]}{moving}"
+            )
 
     def _hexagram_ascii(self, hexagram: Hexagram) -> None:
         self._print("  Tượng quẻ (Thượng → Sơ):")
@@ -195,7 +243,6 @@ class _TextReportSession:
         title: str,
         rows: tuple[SixLineRow, ...],
         *,
-        statuses: tuple[LineTimeStatus, ...] | None = None,
         show_moving: bool = False,
     ) -> None:
         self._section(title)
@@ -205,7 +252,7 @@ class _TextReportSession:
             f"{'Ngũ hành':<10}{'Lục thân':<13}{'Thế/Ứng':<9}{'Lục thần'}"
         )
         self._print("-" * REPORT_WIDTH)
-        for index, row in enumerate(rows):
+        for row in rows:
             moving_value = f"{('Có' if row.is_moving else ''):<7}" if show_moving else ""
             nap_giap = f"{row.stem} {row.branch}"
             self._print(
@@ -213,11 +260,55 @@ class _TextReportSession:
                 f"{nap_giap:<12}{row.element:<10}{row.six_relation:<13}"
                 f"{row.role:<9}{row.god}"
             )
-            if statuses is not None:
-                self._print(
-                    f"      Nhật–Nguyệt: {' · '.join(statuses[index].labels)}"
-                )
         self._print("-" * REPORT_WIDTH)
+
+    def _line_time_statuses(self, reading: Reading) -> None:
+        self._section("NHÃN NHẬT–NGUYỆT TRÊN TỪNG HÀO")
+        for analyzed in reading.primary_rows:
+            self._print(
+                f"  Hào {analyzed.row.position} — Nhật–Nguyệt: "
+                f"{' · '.join(analyzed.status.labels)}"
+            )
+
+    @staticmethod
+    def _probability_text(probability) -> str:
+        return (
+            f"{probability.numerator}/{probability.denominator} "
+            f"({probability.decimal * 100:.3f}%)"
+        )
+
+    def _casting_statistics(self, statistics) -> None:
+        self._section("THỐNG KÊ PHÉP GIEO BA ĐỒNG XU")
+        names = {6: "Lão âm", 7: "Thiếu dương", 8: "Thiếu âm", 9: "Lão dương"}
+        for item in statistics.line_values:
+            self._print(
+                f"  P({int(item.value)} — {names[int(item.value)]}) = "
+                f"{self._probability_text(item.probability)}"
+            )
+        self._print(
+            "  P(một hào động) = "
+            + self._probability_text(statistics.moving_line)
+        )
+        distribution = " · ".join(
+            f"P(K={item.count})={item.probability.numerator}/{item.probability.denominator}"
+            for item in statistics.moving_line_counts
+        )
+        self._print(f"  K ~ Binomial(6, 1/4): {distribution}")
+        self._print(
+            "  P(K=0) = " + self._probability_text(statistics.no_moving_lines)
+        )
+        self._print(
+            "  P(K≥1) = "
+            + self._probability_text(statistics.at_least_one_moving_line)
+        )
+        self._print(
+            "  P(mỗi quẻ chủ) = "
+            + self._probability_text(statistics.primary_hexagram)
+        )
+        self._print(
+            "  Ba mặt đồng xu chỉ phục vụ kiểm tra/audit; khi đã có tổng "
+            "6/7/8/9, thứ tự đồng xu không thêm thông tin Lục Hào."
+        )
 
     def _line_comparison(self, reading: Reading) -> None:
         self._section("ĐỐI CHIẾU HÀO CHỦ → HÀO BIẾN")

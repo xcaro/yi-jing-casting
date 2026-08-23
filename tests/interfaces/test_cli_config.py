@@ -33,7 +33,9 @@ class CliConfigIntegrationTests(unittest.TestCase):
         calendar_provider = Mock()
         calendar_provider.for_timestamp.return_value = object()
         reading_builder = Mock()
-        reading_builder.build.return_value = object()
+        reading = Mock()
+        reading.primary.values = caster.cast.return_value[0].values
+        reading_builder.build.return_value = reading
         renderer = Mock()
         renderer.render.return_value = "REPORT\n"
         cli = IChingCli(

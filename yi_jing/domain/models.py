@@ -29,6 +29,77 @@ class LineValue(IntEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class CastLineResult:
+    value: LineValue | int
+    coins: tuple[bool, bool, bool]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "value", LineValue(self.value))
+        coins = tuple(self.coins)
+        if len(coins) != 3 or any(type(coin) is not bool for coin in coins):
+            raise ValueError("Một kết quả gieo hào phải có đúng ba mặt đồng xu")
+        if int(self.value) != 6 + sum(coins):
+            raise ValueError("Tổng ba đồng xu không khớp giá trị hào")
+        object.__setattr__(self, "coins", coins)
+
+
+@dataclass(frozen=True, slots=True)
+class RationalProbability:
+    numerator: int
+    denominator: int
+
+    def __post_init__(self) -> None:
+        from fractions import Fraction
+
+        if self.denominator <= 0 or self.numerator < 0:
+            raise ValueError("Xác suất phải là một phân số không âm")
+        reduced = Fraction(self.numerator, self.denominator)
+        if reduced > 1:
+            raise ValueError("Xác suất không được lớn hơn 1")
+        object.__setattr__(self, "numerator", reduced.numerator)
+        object.__setattr__(self, "denominator", reduced.denominator)
+
+    @property
+    def decimal(self) -> float:
+        return self.numerator / self.denominator
+
+
+@dataclass(frozen=True, slots=True)
+class LineValueProbability:
+    value: LineValue | int
+    probability: RationalProbability
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "value", LineValue(self.value))
+
+
+@dataclass(frozen=True, slots=True)
+class MovingLineCountProbability:
+    count: int
+    probability: RationalProbability
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.count <= 6:
+            raise ValueError("Số hào động phải nằm trong khoảng 0..6")
+
+
+@dataclass(frozen=True, slots=True)
+class CastingStatistics:
+    line_values: tuple[LineValueProbability, ...]
+    moving_line: RationalProbability
+    moving_line_counts: tuple[MovingLineCountProbability, ...]
+    no_moving_lines: RationalProbability
+    at_least_one_moving_line: RationalProbability
+    primary_hexagram: RationalProbability
+
+    def __post_init__(self) -> None:
+        if tuple(item.value for item in self.line_values) != tuple(LineValue):
+            raise ValueError("Thống kê phải chứa đủ xác suất 6/7/8/9")
+        if tuple(item.count for item in self.moving_line_counts) != tuple(range(7)):
+            raise ValueError("Thống kê phải chứa đủ số hào động 0..6")
+
+
+@dataclass(frozen=True, slots=True)
 class Line:
     position: int
     value: LineValue | int
@@ -454,3 +525,22 @@ class Reading:
         )
         if structural_positions != self.primary.moving_positions:
             raise ValueError("Quẻ đổi riêng hào phải khớp các hào động")
+
+
+@dataclass(frozen=True, slots=True)
+class ReadingReport:
+    reading: Reading
+    casting: tuple[CastLineResult, ...]
+    statistics: CastingStatistics
+
+    def __post_init__(self) -> None:
+        casting = tuple(self.casting)
+        if len(casting) not in (0, 6):
+            raise ValueError("Dữ liệu audit phải có không hoặc đúng sáu lần gieo")
+        if (
+            casting
+            and tuple(int(item.value) for item in casting)
+            != self.reading.primary.values
+        ):
+            raise ValueError("Dữ liệu audit không khớp quẻ chủ")
+        object.__setattr__(self, "casting", casting)

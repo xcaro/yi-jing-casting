@@ -10,6 +10,7 @@ class ReportSectionsTests(unittest.TestCase):
         self.assertFalse(sections.header)
         self.assertTrue(sections.ganzhi)
         self.assertFalse(sections.derived_hexagrams)
+        self.assertFalse(sections.casting_statistics)
 
     def test_value_object_is_immutable_and_validated(self):
         sections = ReportSections()

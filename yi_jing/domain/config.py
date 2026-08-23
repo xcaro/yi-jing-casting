@@ -6,6 +6,7 @@ from typing import Mapping
 
 REPORT_SECTION_KEYS = (
     "casting",
+    "casting_statistics",
     "header",
     "ganzhi",
     "primary_hexagram",
@@ -27,6 +28,7 @@ REPORT_SECTION_KEYS = (
 @dataclass(frozen=True, slots=True)
 class ReportSections:
     casting: bool = True
+    casting_statistics: bool = False
     header: bool = True
     ganzhi: bool = True
     primary_hexagram: bool = True

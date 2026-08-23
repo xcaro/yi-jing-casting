@@ -3,7 +3,8 @@ from datetime import datetime, timedelta, timezone
 
 from yi_jing.application.reading import ReadingBuilder
 from yi_jing.domain.config import REPORT_SECTION_KEYS, ReportSections
-from yi_jing.domain.models import Hexagram
+from yi_jing.domain.models import CastLineResult, Hexagram, ReadingReport
+from yi_jing.domain.probability import casting_statistics
 from yi_jing.infrastructure.calendar import SwissEphemerisCalendarProvider
 from yi_jing.interfaces.text_report import TextReportRenderer
 
@@ -59,6 +60,36 @@ class TextReportRendererTests(unittest.TestCase):
         self.assertIn("Không có hào động", text)
         self.assertTrue(text.endswith("\n"))
         self.assertFalse(hasattr(renderer, "_stream"))
+
+    def test_report_groups_facts_and_rule_inferences(self):
+        text = TextReportRenderer().render(self.reading)
+        self.assertIn("[DỮ KIỆN TÍNH ĐƯỢC]", text)
+        self.assertIn("[NHÃN SUY RA THEO QUY TẮC]", text)
+
+    def test_casting_and_probability_sections_render_structured_data(self):
+        values = (9, 7, 8, 6, 7, 8)
+        coins = {
+            6: (False, False, False),
+            7: (True, False, False),
+            8: (True, True, False),
+            9: (True, True, True),
+        }
+        calendar = self.provider.for_timestamp(REFERENCE_TIME)
+        reading = self.builder.build(Hexagram.from_values(values), calendar)
+        report = ReadingReport(
+            reading,
+            tuple(CastLineResult(value, coins[value]) for value in values),
+            casting_statistics(),
+        )
+        text = TextReportRenderer().render(
+            report, {"casting_statistics": True}
+        )
+        self.assertIn("GIEO HÀO — SƠ → THƯỢNG", text)
+        self.assertIn("THỐNG KÊ PHÉP GIEO BA ĐỒNG XU", text)
+        self.assertIn("P(6 — Lão âm) = 1/8", text)
+        self.assertIn("P(K=0) = 729/4096", text)
+        self.assertIn("P(K≥1) = 3367/4096", text)
+        self.assertIn("chỉ phục vụ kiểm tra/audit", text)
 
     def test_report_prints_per_line_statuses_and_rules(self):
         report = self.render((7, 8, 7, 8, 7, 8))

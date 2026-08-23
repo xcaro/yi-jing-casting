@@ -24,24 +24,30 @@ class IChingCliTests(unittest.TestCase):
         self.calendar = object()
         self.calendar_provider = Mock()
         self.calendar_provider.for_timestamp.return_value = self.calendar
-        self.reading = object()
+        self.reading = Mock()
+        self.reading.primary.values = self.hexagram.values
         self.reading_builder = Mock()
         self.reading_builder.build.return_value = self.reading
         self.renderer = Mock()
         self.renderer.render.return_value = "REPORT\n"
+        self.json_renderer = Mock()
+        self.json_renderer.render.return_value = '{"schema_version": 1}\n'
         self.cli = IChingCli(
             config_loader=self.config_loader,
             caster=self.caster,
             calendar_provider=self.calendar_provider,
             reading_builder=self.reading_builder,
             renderer=self.renderer,
+            json_renderer=self.json_renderer,
         )
 
-    def test_casting_section_has_an_empty_line_before_it(self):
+    def test_casting_data_reaches_renderer_as_structured_report(self):
         output = io.StringIO()
         self.cli.run([], stream=output)
-        self.assertTrue(output.getvalue().startswith("\nGIEO HÀO"))
-        self.assertTrue(output.getvalue().endswith("REPORT\n"))
+        self.assertEqual(output.getvalue(), "REPORT\n")
+        report = self.renderer.render.call_args.args[0]
+        self.assertEqual(report.reading, self.reading)
+        self.assertEqual(report.casting, self.caster.cast.return_value[1])
 
     def test_zi_boundary_and_strength_policy_are_defaults(self):
         timestamp = "2026-08-22 23:30:00+07:00"
@@ -54,7 +60,17 @@ class IChingCliTests(unittest.TestCase):
         self.reading_builder.build.assert_called_once_with(
             self.hexagram, self.calendar, "strength"
         )
-        self.renderer.render.assert_called_once_with(self.reading, self.sections)
+        report = self.renderer.render.call_args.args[0]
+        self.assertEqual(report.reading, self.reading)
+        self.renderer.render.assert_called_once_with(report, self.sections)
+
+    def test_json_format_selects_json_renderer_without_text_prefix(self):
+        output = io.StringIO()
+        self.cli.run(["--format", "json"], stream=output)
+        self.renderer.render.assert_not_called()
+        report = self.json_renderer.render.call_args.args[0]
+        self.json_renderer.render.assert_called_once_with(report, self.sections)
+        self.assertEqual(output.getvalue(), '{"schema_version": 1}\n')
 
     def test_midnight_boundary_can_be_selected(self):
         timestamp = "2026-08-22 23:30:00+07:00"

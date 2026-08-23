@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import secrets
-from dataclasses import dataclass
 from typing import Protocol
 
-from yi_jing.domain.models import Hexagram, LineValue
+from yi_jing.domain.models import CastLineResult, Hexagram, LineValue
 
 
 class CoinSource(Protocol):
@@ -14,12 +13,6 @@ class CoinSource(Protocol):
 class SecretsCoinSource:
     def flip(self) -> bool:
         return bool(secrets.randbelow(2))
-
-
-@dataclass(frozen=True, slots=True)
-class CastLineResult:
-    value: LineValue
-    coins: tuple[bool, bool, bool]
 
 
 class CoinCaster:

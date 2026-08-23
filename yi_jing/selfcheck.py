@@ -11,10 +11,13 @@ from __future__ import annotations
 import itertools
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
+from fractions import Fraction
+from math import comb
 
 from yi_jing.application.reading import ReadingBuilder
 from yi_jing.domain.models import Hexagram
 from yi_jing.infrastructure.calendar import SwissEphemerisCalendarProvider
+from yi_jing.domain.probability import casting_statistics
 from yi_jing.selfcheck_reference import (
     ABSOLUTE,
     ADVANCE,
@@ -31,6 +34,7 @@ from yi_jing.selfcheck_reference import (
     MONTH_BRANCH,
     NAJIA_BRANCHES,
     NAJIA_STEMS,
+    PALACE_ELEMENTS,
     RETREAT,
     PUNISHMENT_GROUPS,
     SELF_PUNISHMENT,
@@ -50,6 +54,7 @@ MAX_REPORTED_FAILURES = 50
 @dataclass(frozen=True, slots=True)
 class SelfCheckResult:
     calendar_passed: int
+    probability_passed: int
     metadata_passed: int
     stable_readings_passed: int
     cast_combinations_passed: int
@@ -463,6 +468,102 @@ def _changed(values: tuple[int, ...]) -> tuple[int, ...]:
     return tuple(7 if value == 6 else 8 if value == 9 else value for value in values)
 
 
+def _normalized(values) -> tuple[int, ...]:
+    return tuple(7 if value in (7, 9, True) else 8 for value in values)
+
+
+def _trigram_relation(source: str, target: str) -> dict:
+    source_element = PALACE_ELEMENTS[source]
+    target_element = PALACE_ELEMENTS[target]
+    relation = _element_relation(source_element, target_element).replace(
+        "line", "target"
+    )
+    labels = {
+        "same": "Đồng hành",
+        "source_generates_target": f"{source} sinh {target}",
+        "target_generates_source": f"{target} sinh {source}",
+        "source_controls_target": f"{source} khắc {target}",
+        "target_controls_source": f"{target} khắc {source}",
+    }
+    return {
+        "source_trigram": source,
+        "target_trigram": target,
+        "source_element": source_element,
+        "target_element": target_element,
+        "relation": relation,
+        "label": labels[relation],
+    }
+
+
+def _expected_structure(kind: str, values, changed_position=None) -> dict:
+    normalized = _normalized(values)
+    metadata = METADATA_BY_BITS[_bits(normalized)]
+    return {
+        "kind": kind,
+        "values": normalized,
+        "metadata": metadata,
+        "lower_to_upper": _trigram_relation(metadata["lower"], metadata["upper"]),
+        "upper_to_lower": _trigram_relation(metadata["upper"], metadata["lower"]),
+        "changed_position": changed_position,
+    }
+
+
+def _expected_structural_analysis(values: tuple[int, ...]) -> dict:
+    polarities = tuple(value in (7, 9) for value in values)
+    normalized = _normalized(values)
+    mutual = _normalized(
+        (
+            polarities[1],
+            polarities[2],
+            polarities[3],
+            polarities[2],
+            polarities[3],
+            polarities[4],
+        )
+    )
+    reversed_values = tuple(reversed(normalized))
+    opposite = tuple(8 if value == 7 else 7 for value in normalized)
+    single_changes = []
+    for position, value in enumerate(values, 1):
+        if value not in (6, 9):
+            continue
+        changed_values = list(normalized)
+        changed_values[position - 1] = 8 if normalized[position - 1] == 7 else 7
+        single_changes.append(
+            _expected_structure("single-line", changed_values, position)
+        )
+    return {
+        "primary": _expected_structure("primary", normalized),
+        "mutual": _expected_structure("mutual", mutual),
+        "reversed": _expected_structure("reversed", reversed_values),
+        "opposite": _expected_structure("opposite", opposite),
+        "single_line_changes": single_changes,
+    }
+
+
+def _structural_item_snapshot(item) -> dict:
+    return {
+        "kind": item.kind,
+        "values": item.hexagram.values,
+        "metadata": asdict(item.metadata),
+        "lower_to_upper": asdict(item.lower_to_upper),
+        "upper_to_lower": asdict(item.upper_to_lower),
+        "changed_position": item.changed_position,
+    }
+
+
+def _structural_analysis_snapshot(analysis) -> dict:
+    return {
+        "primary": _structural_item_snapshot(analysis.primary),
+        "mutual": _structural_item_snapshot(analysis.mutual),
+        "reversed": _structural_item_snapshot(analysis.reversed),
+        "opposite": _structural_item_snapshot(analysis.opposite),
+        "single_line_changes": [
+            _structural_item_snapshot(item) for item in analysis.single_line_changes
+        ],
+    }
+
+
 def _row_snapshot(row) -> dict:
     return {
         "hao": row.position,
@@ -648,7 +749,67 @@ def _check_reading(recorder: _Recorder, case: str, reading, values: tuple[int, .
         [_hidden_spirit_snapshot(spirit) for spirit in reading.hidden_spirits],
         expected_hidden,
     ) and passed
+    passed = recorder.equal(
+        case,
+        "structural_analysis",
+        _structural_analysis_snapshot(reading.structural_analysis),
+        _expected_structural_analysis(values),
+    ) and passed
     return passed
+
+
+def _check_probability(recorder: _Recorder) -> bool:
+    statistics = casting_statistics()
+    line_counts = {
+        total: sum(
+            1
+            for coins in itertools.product((False, True), repeat=3)
+            if 6 + sum(coins) == total
+        )
+        for total in (6, 7, 8, 9)
+    }
+    expected_line_values = {
+        value: Fraction(count, 8) for value, count in line_counts.items()
+    }
+    actual_line_values = {
+        int(item.value): Fraction(
+            item.probability.numerator, item.probability.denominator
+        )
+        for item in statistics.line_values
+    }
+    expected_distribution = {
+        count: Fraction(comb(6, count) * 3 ** (6 - count), 4**6)
+        for count in range(7)
+    }
+    actual_distribution = {
+        item.count: Fraction(
+            item.probability.numerator, item.probability.denominator
+        )
+        for item in statistics.moving_line_counts
+    }
+    checks = (
+        ("line_values", actual_line_values, expected_line_values),
+        ("moving_line", Fraction(
+            statistics.moving_line.numerator, statistics.moving_line.denominator
+        ), Fraction(1, 4)),
+        ("moving_counts", actual_distribution, expected_distribution),
+        ("no_moving", Fraction(
+            statistics.no_moving_lines.numerator,
+            statistics.no_moving_lines.denominator,
+        ), Fraction(3, 4) ** 6),
+        ("at_least_one", Fraction(
+            statistics.at_least_one_moving_line.numerator,
+            statistics.at_least_one_moving_line.denominator,
+        ), 1 - Fraction(3, 4) ** 6),
+        ("primary_hexagram", Fraction(
+            statistics.primary_hexagram.numerator,
+            statistics.primary_hexagram.denominator,
+        ), Fraction(1, 64)),
+    )
+    return all(
+        recorder.equal("probability", field, actual, expected)
+        for field, actual, expected in checks
+    )
 
 
 def run_self_check() -> SelfCheckResult:
@@ -672,6 +833,7 @@ def run_self_check() -> SelfCheckResult:
             ("term", calendar.current_term, expected_calendar["term"]),
         )
     )
+    probability_ok = _check_probability(recorder)
 
     builder = ReadingBuilder()
     metadata_passed = 0
@@ -697,6 +859,7 @@ def run_self_check() -> SelfCheckResult:
 
     return SelfCheckResult(
         calendar_passed=int(calendar_ok),
+        probability_passed=int(probability_ok),
         metadata_passed=metadata_passed,
         stable_readings_passed=stable_passed,
         cast_combinations_passed=combinations_passed,
@@ -708,6 +871,7 @@ def run_self_check() -> SelfCheckResult:
 def main() -> int:
     result = run_self_check()
     print(f"Calendar: {result.calendar_passed}/1")
+    print(f"Probability: {result.probability_passed}/1")
     print(f"Metadata: {result.metadata_passed}/64")
     print(f"Stable readings: {result.stable_readings_passed}/64")
     print(f"Cast combinations: {result.cast_combinations_passed}/4096")

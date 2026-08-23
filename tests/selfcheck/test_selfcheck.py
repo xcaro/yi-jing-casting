@@ -24,6 +24,7 @@ class SelfCheckTests(unittest.TestCase):
     def test_all_reference_and_exhaustive_checks_pass(self):
         self.assertTrue(self.result.success, "\n".join(self.result.failures))
         self.assertEqual(self.result.calendar_passed, 1)
+        self.assertEqual(self.result.probability_passed, 1)
         self.assertEqual(self.result.metadata_passed, 64)
         self.assertEqual(self.result.stable_readings_passed, 64)
         self.assertEqual(self.result.cast_combinations_passed, 4096)
@@ -34,6 +35,7 @@ class SelfCheckTests(unittest.TestCase):
             code = main()
         self.assertEqual(code, 0)
         self.assertIn("Metadata: 64/64", output.getvalue())
+        self.assertIn("Probability: 1/1", output.getvalue())
         self.assertIn("Stable readings: 64/64", output.getvalue())
         self.assertIn("Cast combinations: 4096/4096", output.getvalue())
 

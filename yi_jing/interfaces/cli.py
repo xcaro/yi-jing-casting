@@ -7,12 +7,15 @@ from pathlib import Path
 from typing import Callable, Sequence, TextIO
 
 from yi_jing.application.reading import ReadingBuilder
+from yi_jing.domain.models import ReadingReport
+from yi_jing.domain.probability import casting_statistics
 from yi_jing.infrastructure.calendar import SwissEphemerisCalendarProvider
 from yi_jing.infrastructure.casting import CoinCaster
 from yi_jing.infrastructure.config import (
     DEFAULT_REPORT_CONFIG_PATH,
     JsonReportConfigLoader,
 )
+from yi_jing.interfaces.json_report import JsonReportRenderer
 from yi_jing.interfaces.text_report import TextReportRenderer
 
 
@@ -46,6 +49,12 @@ def build_parser(
         default=str(default_config_path),
         help="File JSON bật/tắt các section của kết quả report.",
     )
+    parser.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="Định dạng kết quả: text (mặc định) hoặc JSON schema version 1.",
+    )
     return parser
 
 
@@ -60,6 +69,7 @@ class IChingCli:
         calendar_provider=None,
         reading_builder=None,
         renderer=None,
+        json_renderer=None,
         now: Callable[[], datetime] | None = None,
     ) -> None:
         self.config_loader = config_loader or JsonReportConfigLoader()
@@ -67,6 +77,7 @@ class IChingCli:
         self.calendar_provider = calendar_provider or SwissEphemerisCalendarProvider()
         self.reading_builder = reading_builder or ReadingBuilder()
         self.renderer = renderer or TextReportRenderer()
+        self.json_renderer = json_renderer or JsonReportRenderer()
         self.now = now or (lambda: datetime.now().astimezone())
 
     def run(
@@ -92,8 +103,6 @@ class IChingCli:
 
         hexagram, cast_results = self.caster.cast()
         output = stream if stream is not None else sys.stdout
-        if sections.casting:
-            self._print_casting(cast_results, output)
 
         calendar = self.calendar_provider.for_timestamp(
             timestamp, day_boundary=args.day_boundary
@@ -101,23 +110,9 @@ class IChingCli:
         reading = self.reading_builder.build(
             hexagram, calendar, args.day_clash_policy
         )
-        print(self.renderer.render(reading, sections), end="", file=output)
-
-    @staticmethod
-    def _print_casting(results, stream: TextIO) -> None:
-        print(file=stream)
-        print("GIEO HÀO — SƠ → THƯỢNG", file=stream)
-        print("-" * 76, file=stream)
-        names = {6: "Lão âm", 7: "Thiếu dương", 8: "Thiếu âm", 9: "Lão dương"}
-        for number, result in enumerate(results, 1):
-            value = int(result.value)
-            faces = " ".join("ngửa" if coin else "sấp" for coin in result.coins)
-            moving = "  ● động" if result.value.is_moving else ""
-            print(
-                f"  Hào {number}  {faces:<18} → {value} · {names[value]}{moving}",
-                file=stream,
-            )
-        print("-" * 76, file=stream)
+        report = ReadingReport(reading, cast_results, casting_statistics())
+        renderer = self.renderer if args.format == "text" else self.json_renderer
+        print(renderer.render(report, sections), end="", file=output)
 
 
 def main(argv: Sequence[str] | None = None) -> None:

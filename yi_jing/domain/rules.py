@@ -42,7 +42,10 @@ from yi_jing.domain.models import (
     LineTimeStatus,
     MovingLineRelation,
     SixLineRow,
+    StructuralAnalysis,
+    StructuralHexagram,
     ThreeHarmonyResult,
+    TrigramElementRelation,
 )
 
 
@@ -128,6 +131,87 @@ def metadata_for(hexagram: Hexagram) -> HexagramMetadata:
         rank_name=info["rank_name"],
         shi=shi,
         ying=ying,
+    )
+
+
+def trigram_element_relation(
+    source_trigram: str, target_trigram: str
+) -> TrigramElementRelation:
+    source_element = PALACE_ELEMENT[source_trigram]
+    target_element = PALACE_ELEMENT[target_trigram]
+    relation = element_relation(source_element, target_element).replace("line", "target")
+    labels = {
+        "same": "Đồng hành",
+        "source_generates_target": f"{source_trigram} sinh {target_trigram}",
+        "target_generates_source": f"{target_trigram} sinh {source_trigram}",
+        "source_controls_target": f"{source_trigram} khắc {target_trigram}",
+        "target_controls_source": f"{target_trigram} khắc {source_trigram}",
+    }
+    return TrigramElementRelation(
+        source_trigram=source_trigram,
+        target_trigram=target_trigram,
+        source_element=source_element,
+        target_element=target_element,
+        relation=relation,
+        label=labels[relation],
+    )
+
+
+def _normalized_hexagram(values) -> Hexagram:
+    return Hexagram.from_values(7 if value else 8 for value in values)
+
+
+def _structural_hexagram(
+    kind: str,
+    hexagram: Hexagram,
+    *,
+    changed_position: int | None = None,
+) -> StructuralHexagram:
+    metadata = metadata_for(hexagram)
+    return StructuralHexagram(
+        kind=kind,
+        hexagram=hexagram,
+        metadata=metadata,
+        lower_to_upper=trigram_element_relation(metadata.lower, metadata.upper),
+        upper_to_lower=trigram_element_relation(metadata.upper, metadata.lower),
+        changed_position=changed_position,
+    )
+
+
+def build_structural_analysis(hexagram: Hexagram) -> StructuralAnalysis:
+    """Build polarity-only primary, mutual, reversed and opposite structures."""
+
+    polarities = tuple(line.is_yang for line in hexagram.lines)
+    normalized = _normalized_hexagram(polarities)
+    mutual = _normalized_hexagram(
+        (
+            polarities[1],
+            polarities[2],
+            polarities[3],
+            polarities[2],
+            polarities[3],
+            polarities[4],
+        )
+    )
+    reversed_hexagram = _normalized_hexagram(reversed(polarities))
+    opposite = _normalized_hexagram(not polarity for polarity in polarities)
+    single_line_changes = []
+    for position in hexagram.moving_positions:
+        changed_polarities = list(polarities)
+        changed_polarities[position - 1] = not changed_polarities[position - 1]
+        single_line_changes.append(
+            _structural_hexagram(
+                "single-line",
+                _normalized_hexagram(changed_polarities),
+                changed_position=position,
+            )
+        )
+    return StructuralAnalysis(
+        primary=_structural_hexagram("primary", normalized),
+        mutual=_structural_hexagram("mutual", mutual),
+        reversed=_structural_hexagram("reversed", reversed_hexagram),
+        opposite=_structural_hexagram("opposite", opposite),
+        single_line_changes=tuple(single_line_changes),
     )
 
 

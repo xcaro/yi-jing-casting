@@ -5,6 +5,7 @@
     "ganzhi": true,
     "primary_hexagram": true,
     "changed_hexagram": true,
+    "derived_hexagrams": false,
     "moving_lines": true,
     "primary_lines": true,
     "primary_line_time_statuses": true,

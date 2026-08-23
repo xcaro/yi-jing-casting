@@ -9,6 +9,9 @@ from yi_jing.domain.models import (
     LineValue,
     Reading,
     StemBranch,
+    StructuralAnalysis,
+    StructuralHexagram,
+    TrigramElementRelation,
 )
 
 __all__ = [
@@ -20,4 +23,7 @@ __all__ = [
     "ReadingBuilder",
     "ReportSections",
     "StemBranch",
+    "StructuralAnalysis",
+    "StructuralHexagram",
+    "TrigramElementRelation",
 ]

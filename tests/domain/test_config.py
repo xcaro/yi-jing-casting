@@ -9,6 +9,7 @@ class ReportSectionsTests(unittest.TestCase):
         sections = ReportSections.from_mapping({"header": False})
         self.assertFalse(sections.header)
         self.assertTrue(sections.ganzhi)
+        self.assertFalse(sections.derived_hexagrams)
 
     def test_value_object_is_immutable_and_validated(self):
         sections = ReportSections()

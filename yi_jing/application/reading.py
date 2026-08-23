@@ -6,6 +6,7 @@ from yi_jing.domain.rules import (
     DayClashPolicy,
     analyze_line_status,
     analyze_hexagram_branch_relations,
+    build_structural_analysis,
     build_hidden_spirits,
     build_rows,
     classify_moving_line_relation,
@@ -79,5 +80,6 @@ class ReadingBuilder:
             branch_relations=branch_relations,
             missing_relations=missing_relations,
             hidden_spirits=hidden_spirits,
+            structural_analysis=build_structural_analysis(hexagram),
             day_clash_policy=policy_name,
         )

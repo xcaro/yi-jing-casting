@@ -63,6 +63,9 @@ class _TextReportSession:
             self._hexagram_metadata(metadata)
             self._hexagram_ascii(reading.changed)
 
+        if enabled.derived_hexagrams:
+            self._derived_hexagrams(reading)
+
         if enabled.moving_lines:
             self._section("HÀO ĐỘNG")
             moving = reading.primary.moving_positions
@@ -152,6 +155,40 @@ class _TextReportSession:
             f"{metadata.rank_name}"
         )
         self._print(f"  Thế / Ứng      : Hào {metadata.shi} / Hào {metadata.ying}")
+
+    def _derived_hexagrams(self, reading: Reading) -> None:
+        self._section("QUẺ DẪN XUẤT CẤU TRÚC")
+        analysis = reading.structural_analysis
+        entries = (
+            ("Quẻ chủ", analysis.primary),
+            ("Quẻ hỗ", analysis.mutual),
+            ("Quẻ tổng", analysis.reversed),
+            ("Quẻ thác/sai", analysis.opposite),
+        )
+        for title, item in entries:
+            metadata = item.metadata
+            self._print(
+                f"  {title}: {metadata.name_vi} ({metadata.name_han}) — "
+                f"số {metadata.king_wen}"
+            )
+            self._print(
+                f"    Hạ→Thượng: {item.lower_to_upper.label} · "
+                f"Thượng→Hạ: {item.upper_to_lower.label}"
+            )
+            self._hexagram_ascii(item.hexagram)
+        self._print("  Quẻ đổi riêng từng hào động:")
+        if not analysis.single_line_changes:
+            self._print("    Không có hào động.")
+        for item in analysis.single_line_changes:
+            metadata = item.metadata
+            self._print(
+                f"    Hào {item.changed_position}: {metadata.name_vi} "
+                f"({metadata.name_han}) — số {metadata.king_wen}"
+            )
+            self._print(
+                f"      Hạ→Thượng: {item.lower_to_upper.label} · "
+                f"Thượng→Hạ: {item.upper_to_lower.label}"
+            )
 
     def _six_line_table(
         self,

@@ -17,6 +17,7 @@ SECTION_MARKERS = {
     "ganzhi": "CAN CHI\n",
     "primary_hexagram": "QUẺ CHỦ — Thủy Trạch Tiết (水澤節)",
     "changed_hexagram": "QUẺ BIẾN — Trạch Thủy Khốn (澤水困)",
+    "derived_hexagrams": "QUẺ DẪN XUẤT CẤU TRÚC",
     "moving_lines": "HÀO ĐỘNG\n",
     "primary_lines": "LỤC HÀO QUẺ CHỦ — SƠ → THƯỢNG",
     "changed_lines": "LỤC HÀO QUẺ BIẾN — SƠ → THƯỢNG",
@@ -123,6 +124,25 @@ class TextReportRendererTests(unittest.TestCase):
         self.assertIn("Cung           : Càn (Kim) — Nhất thế", changed_section)
         self.assertIn("Thế / Ứng      : Hào 1 / Hào 4", changed_section)
 
+    def test_derived_hexagrams_are_an_explicit_report_mode(self):
+        default_report = self.render((9, 7, 8, 6, 7, 8))
+        self.assertNotIn("QUẺ DẪN XUẤT CẤU TRÚC", default_report)
+
+        report = self.render(
+            (9, 7, 8, 6, 7, 8), {"derived_hexagrams": True}
+        )
+        section = report.split("QUẺ DẪN XUẤT CẤU TRÚC", 1)[1].split(
+            "HÀO ĐỘNG", 1
+        )[0]
+        self.assertIn("Quẻ hỗ:", section)
+        self.assertIn("Quẻ tổng:", section)
+        self.assertIn("Quẻ thác/sai:", section)
+        self.assertIn("Hào 1:", section)
+        self.assertIn("Hào 4:", section)
+        self.assertIn("Hạ→Thượng:", section)
+        self.assertNotIn("○ động", section)
+        self.assertNotIn("× động", section)
+
     def test_report_has_changed_table_and_primary_reference_note(self):
         report = self.render((9, 9, 9, 9, 9, 9))
         changed_table = report.split(
@@ -157,7 +177,10 @@ class TextReportRendererTests(unittest.TestCase):
         report = self.render((9, 7, 8, 6, 7, 8))
         for section, marker in SECTION_MARKERS.items():
             with self.subTest(section=section):
-                self.assertIn(marker, report)
+                if section == "derived_hexagrams":
+                    self.assertNotIn(marker, report)
+                else:
+                    self.assertIn(marker, report)
 
     def test_every_report_section_can_be_enabled_individually(self):
         all_disabled = {key: False for key in REPORT_SECTION_KEYS}

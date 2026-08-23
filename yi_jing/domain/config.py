@@ -10,6 +10,7 @@ REPORT_SECTION_KEYS = (
     "ganzhi",
     "primary_hexagram",
     "changed_hexagram",
+    "derived_hexagrams",
     "moving_lines",
     "primary_lines",
     "primary_line_time_statuses",
@@ -30,6 +31,7 @@ class ReportSections:
     ganzhi: bool = True
     primary_hexagram: bool = True
     changed_hexagram: bool = True
+    derived_hexagrams: bool = False
     moving_lines: bool = True
     primary_lines: bool = True
     primary_line_time_statuses: bool = True

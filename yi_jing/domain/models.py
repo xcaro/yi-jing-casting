@@ -143,6 +143,77 @@ class HexagramMetadata:
         if not (1 <= self.shi <= 6 and 1 <= self.ying <= 6):
             raise ValueError("Vị trí Thế/Ứng phải nằm trong khoảng 1..6")
 
+
+@dataclass(frozen=True, slots=True)
+class TrigramElementRelation:
+    source_trigram: str
+    target_trigram: str
+    source_element: str
+    target_element: str
+    relation: str
+    label: str
+
+    def __post_init__(self) -> None:
+        valid_relations = {
+            "same",
+            "source_generates_target",
+            "target_generates_source",
+            "source_controls_target",
+            "target_controls_source",
+        }
+        if self.relation not in valid_relations:
+            raise ValueError("Quan hệ ngũ hành giữa hai quái không hợp lệ")
+
+
+@dataclass(frozen=True, slots=True)
+class StructuralHexagram:
+    kind: str
+    hexagram: Hexagram
+    metadata: HexagramMetadata
+    lower_to_upper: TrigramElementRelation
+    upper_to_lower: TrigramElementRelation
+    changed_position: int | None = None
+
+    def __post_init__(self) -> None:
+        valid_kinds = {"primary", "mutual", "reversed", "opposite", "single-line"}
+        if self.kind not in valid_kinds:
+            raise ValueError("Loại quẻ cấu trúc không hợp lệ")
+        if self.metadata.bits != self.hexagram.bits:
+            raise ValueError("Metadata không khớp quẻ cấu trúc")
+        if any(line.is_moving for line in self.hexagram.lines):
+            raise ValueError("Quẻ cấu trúc phải được chuẩn hóa thành hào 7/8")
+        if self.kind == "single-line":
+            if self.changed_position not in range(1, 7):
+                raise ValueError("Quẻ đổi riêng hào phải ghi vị trí 1..6")
+        elif self.changed_position is not None:
+            raise ValueError("Chỉ quẻ đổi riêng hào mới có changed_position")
+
+
+@dataclass(frozen=True, slots=True)
+class StructuralAnalysis:
+    primary: StructuralHexagram
+    mutual: StructuralHexagram
+    reversed: StructuralHexagram
+    opposite: StructuralHexagram
+    single_line_changes: tuple[StructuralHexagram, ...]
+
+    def __post_init__(self) -> None:
+        if self.primary.kind != "primary":
+            raise ValueError("StructuralAnalysis.primary phải là quẻ chủ")
+        if self.mutual.kind != "mutual":
+            raise ValueError("StructuralAnalysis.mutual phải là quẻ hỗ")
+        if self.reversed.kind != "reversed":
+            raise ValueError("StructuralAnalysis.reversed phải là quẻ tổng")
+        if self.opposite.kind != "opposite":
+            raise ValueError("StructuralAnalysis.opposite phải là quẻ thác")
+        positions = tuple(item.changed_position for item in self.single_line_changes)
+        if (
+            any(item.kind != "single-line" for item in self.single_line_changes)
+            or len(positions) != len(set(positions))
+            or any(position not in range(1, 7) for position in positions)
+        ):
+            raise ValueError("Danh sách quẻ đổi riêng hào không hợp lệ")
+
 @dataclass(frozen=True, slots=True)
 class SixLineRow:
     position: int
@@ -360,6 +431,7 @@ class Reading:
     branch_relations: HexagramBranchRelations
     missing_relations: tuple[str, ...]
     hidden_spirits: tuple[HiddenSpirit, ...]
+    structural_analysis: StructuralAnalysis
     day_clash_policy: str = "strength"
 
     def __post_init__(self) -> None:
@@ -374,3 +446,11 @@ class Reading:
         )
         if hidden_relations != self.missing_relations:
             raise ValueError("Phục thần phải khớp các Lục thân vắng mặt")
+        if self.structural_analysis.primary.hexagram.bits != self.primary.bits:
+            raise ValueError("Phân tích cấu trúc không khớp quẻ chủ")
+        structural_positions = tuple(
+            item.changed_position
+            for item in self.structural_analysis.single_line_changes
+        )
+        if structural_positions != self.primary.moving_positions:
+            raise ValueError("Quẻ đổi riêng hào phải khớp các hào động")

@@ -1,28 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from typing import Mapping
-
-
-REPORT_SECTION_KEYS = (
-    "casting",
-    "casting_statistics",
-    "header",
-    "ganzhi",
-    "primary_hexagram",
-    "changed_hexagram",
-    "derived_hexagrams",
-    "moving_lines",
-    "primary_lines",
-    "primary_line_time_statuses",
-    "changed_lines",
-    "line_comparison",
-    "moving_line_relations",
-    "branch_relations",
-    "hidden_spirits",
-    "time_influences",
-    "legend",
-)
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, fields
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +46,9 @@ class ReportSections:
 
     def to_dict(self) -> dict[str, bool]:
         return asdict(self)
+
+
+REPORT_SECTION_KEYS = tuple(field.name for field in fields(ReportSections))
 
 
 def coerce_report_sections(

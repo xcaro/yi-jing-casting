@@ -91,6 +91,33 @@ class IChingCliTests(unittest.TestCase):
             "yi-jing-20260822-233045+0700.json",
         )
 
+    def test_failed_export_reports_error_before_printing_text(self):
+        self.cli.export_directory = self.export_directory / "missing"
+        output = io.StringIO()
+        with (
+            patch("sys.stderr", new_callable=io.StringIO) as stderr,
+            self.assertRaises(SystemExit) as error,
+        ):
+            self.cli.run(["--export", "json"], stream=output)
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("Không ghi được file export", stderr.getvalue())
+        self.renderer.render.assert_called_once()
+        self.json_renderer.render.assert_called_once()
+        self.assertEqual(output.getvalue(), "")
+        self.assertFalse(self.cli.export_directory.exists())
+
+    def test_interrupted_cast_propagates_without_printing_or_replacing_export(self):
+        timestamp = "2026-08-22T23:30:00+07:00"
+        path = self.export_directory / "yi-jing-20260822-233000+0700.json"
+        path.write_text("previous", encoding="utf-8")
+        self.caster.cast.side_effect = KeyboardInterrupt
+        output = io.StringIO()
+        with self.assertRaises(KeyboardInterrupt):
+            self.cli.run(["--time", timestamp, "--export", "json"], stream=output)
+        self.reading_builder.build.assert_not_called()
+        self.assertEqual(output.getvalue(), "")
+        self.assertEqual(path.read_text(encoding="utf-8"), "previous")
+
     def test_distinct_instants_in_the_same_second_have_distinct_export_paths(self):
         before = datetime.fromisoformat("2026-02-04T03:02:07.928000+07:00")
         after = before + timedelta(milliseconds=1)

@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from itertools import combinations
 
+from yi_jing.domain import branch_relations as _branches
 from yi_jing.domain.data import (
     ADVANCING_BRANCH,
-    BRANCH_BREAK,
-    BRANCHES,
     BRANCH_CLASH,
     BRANCH_COMBINE,
     BRANCH_ELEMENT,
-    BRANCH_HARM,
+    BRANCHES,
     ELEMENT_ABSOLUTE_BRANCH,
     ELEMENT_CONTROLS,
     ELEMENT_GENERATES,
@@ -22,18 +22,14 @@ from yi_jing.domain.data import (
     PALACE_MAP,
     RETREATING_BRANCH,
     SEASONAL_STATE_RULES,
-    SELF_PUNISHMENT_BRANCHES,
-    SIX_RELATIONS_ORDER,
     SIX_GODS_BY_STEM,
     SIX_GODS_ORDER,
-    THREE_HARMONY_GROUPS,
-    THREE_PUNISHMENT_GROUPS,
+    SIX_RELATIONS_ORDER,
     stem_branch_indices,
 )
 from yi_jing.domain.models import (
     AnalyzedLine,
     BranchLineRef,
-    BranchPairRelation,
     Hexagram,
     HexagramBranchRelations,
     HexagramMetadata,
@@ -43,9 +39,18 @@ from yi_jing.domain.models import (
     SixLineRow,
     StructuralAnalysis,
     StructuralHexagram,
-    ThreeHarmonyResult,
     TrigramElementRelation,
 )
+
+# Preserve imports from domain.rules after extracting the branch rules.
+classify_branch_pair = _branches.classify_branch_pair
+BRANCH_BREAK = _branches.BRANCH_BREAK
+BRANCH_HARM = _branches.BRANCH_HARM
+SELF_PUNISHMENT_BRANCHES = _branches.SELF_PUNISHMENT_BRANCHES
+THREE_HARMONY_GROUPS = _branches.THREE_HARMONY_GROUPS
+THREE_PUNISHMENT_GROUPS = _branches.THREE_PUNISHMENT_GROUPS
+BranchPairRelation = _branches.BranchPairRelation
+ThreeHarmonyResult = _branches.ThreeHarmonyResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,10 +130,16 @@ def palace_world_to_shiying(rank: int) -> tuple[int, int]:
 
 
 def metadata_for(hexagram: Hexagram) -> HexagramMetadata:
-    info = PALACE_MAP[hexagram.bits]
+    return _metadata_for_bits(hexagram.bits)
+
+
+@lru_cache(maxsize=64)
+def _metadata_for_bits(bits: int) -> HexagramMetadata:
+    """Metadata depends only on the six polarities and immutable reference tables."""
+    info = PALACE_MAP[bits]
     shi, ying = palace_world_to_shiying(info["rank"])
     return HexagramMetadata(
-        bits=hexagram.bits,
+        bits=bits,
         name_vi=info["name_vi"],
         name_han=info["name_han"],
         king_wen=KING_WEN[info["name_han"]],
@@ -166,8 +177,10 @@ def trigram_element_relation(
     )
 
 
-def _normalized_hexagram(values) -> Hexagram:
-    return Hexagram.from_values(7 if value else 8 for value in values)
+@lru_cache(maxsize=64)
+def _normalized_hexagram(polarities: tuple[bool, ...]) -> Hexagram:
+    """Only share stable 7/8 lines. Movement belongs to the individual cast."""
+    return Hexagram.from_values(7 if polarity else 8 for polarity in polarities)
 
 
 def _structural_hexagram(
@@ -192,18 +205,10 @@ def build_structural_analysis(hexagram: Hexagram) -> StructuralAnalysis:
 
     polarities = tuple(line.is_yang for line in hexagram.lines)
     normalized = _normalized_hexagram(polarities)
-    mutual = _normalized_hexagram(
-        (
-            polarities[1],
-            polarities[2],
-            polarities[3],
-            polarities[2],
-            polarities[3],
-            polarities[4],
-        )
-    )
-    reversed_hexagram = _normalized_hexagram(reversed(polarities))
-    opposite = _normalized_hexagram(not polarity for polarity in polarities)
+    # The mutual hexagram consists of lines 2–4 below and 3–5 above.
+    mutual = _normalized_hexagram(polarities[1:4] + polarities[2:5])
+    reversed_hexagram = _normalized_hexagram(polarities[::-1])
+    opposite = _normalized_hexagram(tuple(not polarity for polarity in polarities))
     single_line_changes = []
     for position in hexagram.moving_positions:
         changed_polarities = list(polarities)
@@ -211,7 +216,7 @@ def build_structural_analysis(hexagram: Hexagram) -> StructuralAnalysis:
         single_line_changes.append(
             _structural_hexagram(
                 "single-line",
-                _normalized_hexagram(changed_polarities),
+                _normalized_hexagram(tuple(changed_polarities)),
                 changed_position=position,
             )
         )
@@ -407,137 +412,6 @@ def build_rows(
     return tuple(rows)
 
 
-def classify_branch_pair(
-    first: BranchLineRef,
-    second: BranchLineRef,
-) -> BranchPairRelation | None:
-    """Return every direct branch relation shared by two line occurrences."""
-
-    flags = {
-        "six_combine": BRANCH_COMBINE[first.branch] == second.branch,
-        "six_clash": BRANCH_CLASH[first.branch] == second.branch,
-        "three_punishment": (
-            first.branch != second.branch
-            and any(
-                {first.branch, second.branch}.issubset(group)
-                for group in THREE_PUNISHMENT_GROUPS
-            )
-        ),
-        "self_punishment": (
-            first.branch == second.branch
-            and first.branch in SELF_PUNISHMENT_BRANCHES
-            and first.position != second.position
-        ),
-        "harm": BRANCH_HARM[first.branch] == second.branch,
-        "branch_break": BRANCH_BREAK[first.branch] == second.branch,
-    }
-    labels = tuple(
-        label
-        for flag, label in (
-            ("six_combine", "Lục hợp"),
-            ("six_clash", "Lục xung"),
-            ("three_punishment", "Tam hình"),
-            ("self_punishment", "Tự hình"),
-            ("harm", "Tương hại"),
-            ("branch_break", "Tương phá"),
-        )
-        if flags[flag]
-    )
-    if not labels:
-        return None
-    return BranchPairRelation(first=first, second=second, labels=labels, **flags)
-
-
-def _relations_for_pairs(
-    pairs,
-) -> tuple[BranchPairRelation, ...]:
-    return tuple(
-        relation
-        for first, second in pairs
-        if (relation := classify_branch_pair(first, second)) is not None
-    )
-
-
-def _three_harmony_results(
-    primary_refs: tuple[BranchLineRef, ...],
-    changed_refs: tuple[BranchLineRef, ...],
-    *,
-    count_hidden_moving: bool,
-) -> tuple[ThreeHarmonyResult, ...]:
-    results: list[ThreeHarmonyResult] = []
-    for element, branches in THREE_HARMONY_GROUPS.items():
-        branch_set = set(branches)
-        members = tuple(ref for ref in primary_refs if ref.branch in branch_set)
-        present = tuple(
-            branch
-            for branch in branches
-            if any(ref.branch == branch for ref in members)
-        )
-        missing = tuple(branch for branch in branches if branch not in present)
-        if len(present) >= 2:
-            active_branches = {
-                ref.branch for ref in members
-                if (ref.active if count_hidden_moving else ref.moving)
-            }
-            if not missing and len(active_branches) >= 2:
-                rule = (
-                    "three-primary-moving"
-                    if len(active_branches) >= 3
-                    else "two-primary-moving-one-static"
-                )
-                formed = True
-            elif missing:
-                rule = "missing-one-branch"
-                formed = False
-            else:
-                rule = "insufficient-active-lines"
-                formed = False
-            results.append(
-                ThreeHarmonyResult(
-                    element=element,
-                    branches=branches,
-                    members=members,
-                    present_branches=present,
-                    missing_branches=missing,
-                    scope="primary",
-                    formed=formed,
-                    formation_rule=rule,
-                )
-            )
-
-    for positions, scope, rule in (
-        ((1, 3), "inner-transformation", "inner-transformation"),
-        ((4, 6), "outer-transformation", "outer-transformation"),
-    ):
-        if not all(primary_refs[position - 1].moving for position in positions):
-            continue
-        candidates = tuple(
-            ref
-            for ref in (*primary_refs, *changed_refs)
-            if ref.position in positions
-        )
-        for element, branches in THREE_HARMONY_GROUPS.items():
-            branch_set = set(branches)
-            members = tuple(ref for ref in candidates if ref.branch in branch_set)
-            present = tuple(
-                branch for branch in branches if any(ref.branch == branch for ref in members)
-            )
-            if set(present) == branch_set:
-                results.append(
-                    ThreeHarmonyResult(
-                        element=element,
-                        branches=branches,
-                        members=members,
-                        present_branches=present,
-                        missing_branches=(),
-                        scope=scope,
-                        formed=True,
-                        formation_rule=rule,
-                    )
-                )
-    return tuple(results)
-
-
 def analyze_hexagram_branch_relations(
     primary_lines: tuple[AnalyzedLine, ...],
     changed_rows: tuple[SixLineRow, ...],
@@ -565,14 +439,14 @@ def analyze_hexagram_branch_relations(
         for row in changed_rows
     )
 
-    primary_pairs = _relations_for_pairs(combinations(primary_refs, 2))
-    primary_changed_pairs = _relations_for_pairs(
+    primary_pairs = _branches.relations_for_pairs(combinations(primary_refs, 2))
+    primary_changed_pairs = _branches.relations_for_pairs(
         (primary_refs[index], changed_refs[index])
         for index in range(6)
         if primary_refs[index].moving
     )
     changed_pairs = (
-        _relations_for_pairs(combinations(changed_refs, 2))
+        _branches.relations_for_pairs(combinations(changed_refs, 2))
         if resolved.include_changed_pairs
         else ()
     )
@@ -583,7 +457,7 @@ def analyze_hexagram_branch_relations(
         primary_pairs=primary_pairs,
         primary_changed_pairs=primary_changed_pairs,
         changed_pairs=changed_pairs,
-        three_harmonies=_three_harmony_results(
+        three_harmonies=_branches.three_harmony_results(
             primary_refs, changed_refs, count_hidden_moving=resolved.count_hidden_moving
         ),
         six_combine_hexagram=all(

@@ -8,8 +8,7 @@ from yi_jing.domain.models import CastLineResult, Hexagram, ReadingReport
 from yi_jing.domain.probability import casting_statistics
 from yi_jing.domain.rules import BranchRelationPolicy
 from yi_jing.infrastructure.calendar import SwissEphemerisCalendarProvider
-from yi_jing.interfaces.json_report import JsonReportRenderer, SCHEMA_VERSION
-
+from yi_jing.interfaces.json_report import SCHEMA_VERSION, JsonReportRenderer
 
 REFERENCE_TIME = datetime(
     2026, 8, 22, 12, tzinfo=timezone(timedelta(hours=7))
@@ -71,6 +70,29 @@ class JsonReportRendererTests(unittest.TestCase):
         self.assertEqual(document["facts"], {})
         self.assertEqual(document["rule_inferences"], {})
         self.assertEqual(set(document), {"schema_version", "facts", "rule_inferences"})
+
+    def test_bare_reading_has_empty_coin_history_and_keeps_exact_statistics(self):
+        sections = {key: key in ("casting", "casting_statistics") for key in REPORT_SECTION_KEYS}
+        rendered = JsonReportRenderer().render(self.report.reading, sections)
+        self.assertTrue(rendered.endswith("\n"))
+        document = json.loads(rendered)
+        self.assertEqual(document["facts"]["casting"], [])
+        self.assertEqual(
+            document["facts"]["casting_statistics"]["no_moving_lines"],
+            {"numerator": 729, "denominator": 4096, "decimal": 729 / 4096},
+        )
+        self.assertEqual(document["rule_inferences"], {})
+
+    def test_comparison_keeps_both_rows_even_when_tables_are_hidden(self):
+        facts = self.render()["facts"]
+        expected = [
+            {"position": row["position"], "moving": row["value"] in (6, 9),
+             "primary": row, "changed": changed}
+            for row, changed in zip(facts["primary_lines"], facts["changed_lines"])
+        ]
+        self.assertEqual(facts["line_comparison"], expected)
+        only_comparison = {key: key == "line_comparison" for key in REPORT_SECTION_KEYS}
+        self.assertEqual(self.render(only_comparison)["facts"], {"line_comparison": expected})
 
     def test_hidden_movement_status_agrees_across_report_sections(self):
         reading = ReadingBuilder().build(

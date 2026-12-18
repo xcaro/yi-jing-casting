@@ -6,7 +6,6 @@ from yi_jing.application.reading import ReadingBuilder
 from yi_jing.domain.models import Hexagram, Reading
 from yi_jing.infrastructure.calendar import SwissEphemerisCalendarProvider
 
-
 REFERENCE_TIME = datetime(
     2026, 8, 22, 12, tzinfo=timezone(timedelta(hours=7))
 )
@@ -45,6 +44,21 @@ class ReadingBuilderTests(unittest.TestCase):
             [row.six_relation for row in reading.changed_rows],
             ["Phụ mẫu", "Quan quỷ", "Thê tài", "Phụ mẫu", "Tử tôn", "Huynh đệ"],
         )
+
+    def test_same_polarities_keep_movement_and_day_specific_results_separate(self):
+        builder = ReadingBuilder()
+        stable = builder.build(Hexagram.from_values((7,) * 6), self.calendar)
+        tomorrow = SwissEphemerisCalendarProvider().for_timestamp(
+            REFERENCE_TIME + timedelta(days=1)
+        )
+        moving = builder.build(Hexagram.from_values((9,) * 6), tomorrow)
+        self.assertEqual(stable.primary_metadata, moving.primary_metadata)
+        self.assertEqual(stable.structural_analysis.primary, moving.structural_analysis.primary)
+        self.assertEqual(stable.structural_analysis.single_line_changes, ())
+        self.assertEqual(len(moving.structural_analysis.single_line_changes), 6)
+        self.assertEqual(stable.changed.values, (7,) * 6)
+        self.assertEqual(moving.changed.values, (8,) * 6)
+        self.assertNotEqual(stable.primary_rows[0].status, moving.primary_rows[0].status)
 
     def test_inconsistent_metadata_rows_or_moving_positions_are_rejected(self):
         reading = ReadingBuilder().build(

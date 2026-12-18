@@ -13,7 +13,6 @@ from yi_jing.domain.models import BranchLineRef, Hexagram
 from yi_jing.domain.rules import BranchRelationPolicy, classify_branch_pair
 from yi_jing.infrastructure.calendar import SwissEphemerisCalendarProvider
 
-
 REFERENCE_TIME = datetime(
     2026, 8, 22, 12, tzinfo=timezone(timedelta(hours=7))
 )
@@ -209,6 +208,28 @@ class WholeHexagramBranchRelationTests(unittest.TestCase):
                 result.scope == "outer-transformation" and result.formed
                 for result in outer.three_harmonies
             )
+        )
+
+    def test_harmony_order_and_members_when_both_trigrams_transform(self):
+        relations = self.reading(
+            (6, 7, 9, 6, 7, 9),
+            branch_policy=BranchRelationPolicy(include_changed_pairs=True, count_hidden_moving=False),
+        ).branch_relations
+        self.assertEqual(
+            [(group.scope, group.element) for group in relations.three_harmonies],
+            [("primary", "Kim"), ("primary", "Mộc"),
+             ("inner-transformation", "Kim"), ("outer-transformation", "Mộc")],
+        )
+        inner = relations.three_harmonies[2]
+        self.assertEqual(inner.present_branches, ("Tỵ", "Dậu", "Sửu"))
+        self.assertEqual(
+            [(ref.source, ref.position, ref.branch) for ref in inner.members],
+            [("primary", 1, "Sửu"), ("primary", 3, "Dậu"),
+             ("changed", 1, "Tỵ"), ("changed", 3, "Sửu")],
+        )
+        self.assertEqual(
+            [(p.first.position, p.second.position, p.labels) for p in relations.changed_pairs],
+            [(1, 4, ("Lục xung",)), (2, 5, ("Lục xung",)), (3, 6, ("Lục xung", "Tam hình"))],
         )
 
     def test_known_six_combine_and_six_clash_hexagrams(self):

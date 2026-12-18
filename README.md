@@ -122,12 +122,44 @@ luận đoán cần câu hỏi hoặc bối cảnh người hỏi.
 Các bảng và định nghĩa dùng để phân loại hào động → hào biến được ghi trong
 [`RULES.md`](RULES.md).
 
-## Tests
+## Cấu trúc và luồng dữ liệu
 
-Test được tổ chức theo các layer `domain`, `application`, `infrastructure`,
-`interfaces` và `selfcheck`:
+1. `run.sh` gọi [CLI](yi_jing/interfaces/cli.py). Mỗi lần chạy, CLI đọc
+   cấu hình, lấy thời điểm và tính lịch trước khi gieo. Lỗi ở các bước này
+   kết thúc lệnh với mã 2. Các [mô-đun hạ tầng](yi_jing/infrastructure/) phụ trách
+   đọc JSON, gọi Swiss Ephemeris và cung cấp nguồn tung xu.
+2. [ReadingBuilder](yi_jing/application/reading.py) nhận `Hexagram` và
+   `CalendarContext`, áp dụng chính sách rồi trả về `Reading`. Tầng ứng dụng
+   chỉ phụ thuộc vào tầng nghiệp vụ. Có thể lập lại lá quẻ với dữ liệu
+   cố định mà không cần đọc đồng hồ hay tung xu.
+3. [Tầng nghiệp vụ](yi_jing/domain/) giữ mô hình, bảng tra và quy tắc tính.
+   [rules.py](yi_jing/domain/rules.py) vẫn cung cấp các hàm và chính sách
+   hiện có. [branch_relations.py](yi_jing/domain/branch_relations.py) xét
+   từng cặp địa chi và các bộ Tam hợp. Chỉ thông tin quẻ và quẻ tĩnh 7/8
+   được lưu đệm theo 64 mẫu âm dương. Từng lần gieo có lịch, trạng thái
+   hào và quan hệ biến riêng.
+4. CLI ghép `Reading`, lịch sử tung xu và xác suất thành `ReadingReport`.
+   [Văn bản](yi_jing/interfaces/text_report.py) và
+   [JSON](yi_jing/interfaces/json_report.py) dùng chung báo cáo và cấu hình.
+   Nếu chọn xuất JSON, CLI ghi tệp xong mới in văn bản.
+
+Khi thêm mục báo cáo, khai báo trường và mặc định trong
+[`ReportSections`](yi_jing/domain/config.py), đồng bộ `report_config.json`,
+rồi thêm phần hiển thị vào nhóm dữ kiện hoặc nhãn suy luận ở cả hai định dạng.
+`REPORT_SECTION_KEYS` được lấy tự động từ các trường. Kiểm tra cả khi chỉ bật
+mục mới và khi tắt mục đó.
+
+Khi thay đổi quy tắc, cập nhật [RULES.md](RULES.md), kiểm thử trong
+`tests/domain` và phép đối chiếu trong `yi_jing/selfcheck.py`. Giữ dữ liệu
+đối chiếu trong `selfcheck_reference.py` độc lập với bảng tra của ứng dụng.
+
+## Kiểm thử
+
+Các bài kiểm thử trong `tests/` được chia theo `domain`, `application`,
+`infrastructure`, `interfaces` và `selfcheck`. Chạy từ thư mục gốc của dự án.
 
 ```bash
+uv sync --locked
 uv run --locked -m pytest -q
 uv run --locked -m yi_jing.selfcheck
 ```

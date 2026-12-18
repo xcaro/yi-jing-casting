@@ -1,94 +1,75 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from decimal import Decimal
 from io import StringIO
 
-from yi_jing.domain.config import coerce_report_sections
+from yi_jing.domain.config import ReportSections, coerce_report_sections
 from yi_jing.domain.data import THREE_HARMONY_FORMATION_DEFINITIONS
-from yi_jing.domain.reference_data import TRIGRAM_HAN
 from yi_jing.domain.models import (
     BranchLineRef,
+    BranchPairRelation,
+    CalendarContext,
+    CastingStatistics,
+    CastLineResult,
     Hexagram,
     HexagramMetadata,
     LineValue,
+    RationalProbability,
     Reading,
     ReadingReport,
     SixLineRow,
 )
 from yi_jing.domain.probability import casting_statistics
+from yi_jing.domain.reference_data import TRIGRAM_HAN
 from yi_jing.domain.rules import void_branches
-
 
 REPORT_WIDTH = 76
 
 
-class TextReportRenderer:
-    """Stateless facade that creates an isolated rendering session per call."""
+_LINE_NAMES = {6: "Lão âm", 7: "Thiếu dương", 8: "Thiếu âm", 9: "Lão dương"}
 
-    def render(self, report: Reading | ReadingReport, sections=None) -> str:
+
+class TextReportRenderer:
+    """Render each group independently so empty groups never get headings."""
+
+    def render(
+        self,
+        report: Reading | ReadingReport,
+        sections: ReportSections | Mapping[str, bool] | None = None,
+    ) -> str:
         if isinstance(report, Reading):
             report = ReadingReport(report, (), casting_statistics())
-        return _TextReportSession().render(report, sections)
-
-
-class _TextReportSession:
-    """Mutable state scoped to exactly one report render."""
-
-    def render(self, report: ReadingReport, sections=None) -> str:
-        self._stream = StringIO()
         enabled = coerce_report_sections(sections)
-        reading = report.reading
-
+        header = ""
         if enabled.header:
-            self._print()
-            self._print("=" * REPORT_WIDTH)
-            self._print("KINH DỊCH — TAM TIỀN LỤC HÀO".center(REPORT_WIDTH))
-            self._print("=" * REPORT_WIDTH)
+            border = "=" * REPORT_WIDTH
+            title = "KINH DỊCH — TAM TIỀN LỤC HÀO".center(REPORT_WIDTH)
+            header = f"\n{border}\n{title}\n{border}\n"
 
-        fact_sections = (
-            enabled.casting and bool(report.casting),
-            enabled.casting_statistics,
-            enabled.ganzhi,
-            enabled.primary_hexagram,
-            enabled.changed_hexagram,
-            enabled.derived_hexagrams,
-            enabled.moving_lines,
-            enabled.primary_lines,
-            enabled.changed_lines,
-            enabled.line_comparison,
-            enabled.time_influences,
-            enabled.legend,
-        )
-        if any(fact_sections):
-            self._category("DỮ KIỆN TÍNH ĐƯỢC")
+        facts = _TextGroup().facts(report, enabled)
+        inferences = _TextGroup().inferences(report.reading, enabled)
+        return header + facts + inferences
 
+
+class _TextGroup:
+    def __init__(self) -> None:
+        self._stream = StringIO()
+
+    def _with_heading(self, title: str) -> str:
+        body = self._stream.getvalue()
+        return f"\n[{title}]\n{body}" if body else ""
+
+    def facts(self, report: ReadingReport, enabled: ReportSections) -> str:
+        reading = report.reading
         if enabled.casting and report.casting:
             self._casting(report.casting)
-
         if enabled.ganzhi:
-            self._section("CAN CHI")
-            calendar = reading.calendar
-            self._print(f"  Thời điểm      : {calendar.input_text}")
-            self._print(f"  Đang trong tiết: {calendar.current_term}")
-            self._print(f"  Năm Can Chi    : {calendar.year}")
-            self._print(f"  Tháng Can Chi  : {calendar.month}")
-            self._print(f"  Ngày Can Chi   : {calendar.day}")
-            self._print(f"  Giờ Can Chi    : {calendar.hour}")
-            boundary = "23:00 (đầu giờ Tý)" if calendar.day_boundary == "zi" else "00:00"
-            self._print(f"  Đổi ngày lúc   : {boundary}")
-
+            self._calendar(reading.calendar)
         if enabled.primary_hexagram:
-            metadata = reading.primary_metadata
-            self._section(f"QUẺ CHỦ — {metadata.name_vi} ({metadata.name_han})")
-            self._hexagram_metadata(metadata)
-            self._hexagram_ascii(reading.primary)
-
+            self._hexagram("QUẺ CHỦ", reading.primary, reading.primary_metadata)
         if enabled.changed_hexagram:
-            metadata = reading.changed_metadata
-            self._section(f"QUẺ BIẾN — {metadata.name_vi} ({metadata.name_han})")
-            self._hexagram_metadata(metadata)
-            self._hexagram_ascii(reading.changed)
-
+            self._hexagram("QUẺ BIẾN", reading.changed, reading.changed_metadata)
         if enabled.derived_hexagrams:
             self._derived_hexagrams(reading)
 
@@ -117,38 +98,15 @@ class _TextReportSession:
             self._line_comparison(reading)
 
         if enabled.time_influences:
-            self._section("THỜI LỆNH / NHẬT NGUYỆT")
-            calendar = reading.calendar
-            self._print(f"  Nhật thần      : {calendar.day}")
-            self._print(f"  Nguyệt kiến    : {calendar.month.branch} ({calendar.month})")
-            self._print(
-                "  Tuần không     : "
-                + ", ".join(void_branches(calendar.day.stem, calendar.day.branch))
-            )
-            policy_text = {
-                "strength": "vượng/tướng hoặc được Nhật trợ",
-                "seasonal-only": "chỉ xét vượng/tướng theo tháng",
-                "clash-only": "chỉ ghi Nhật xung, không suy nhãn",
-            }.get(reading.day_clash_policy, "quy tắc tùy chỉnh qua DayClashPolicy")
-            self._print(f"  Nhật xung      : {policy_text}")
-            self._print("  Vượng suy      : đồng hành=Vượng · tháng sinh=Tướng · sinh tháng=Hưu")
-            self._print("                    khắc tháng=Tù · tháng khắc=Tử")
-
+            self._time_influences(reading)
         if enabled.casting_statistics:
             self._casting_statistics(report.statistics)
-
         if enabled.legend:
             self._print()
             self._print("  Ký hiệu: ○ Lão dương (9, biến âm) · × Lão âm (6, biến dương).")
+        return self._with_heading("DỮ KIỆN TÍNH ĐƯỢC")
 
-        inference_sections = (
-            enabled.primary_line_time_statuses,
-            enabled.moving_line_relations,
-            enabled.branch_relations,
-            enabled.hidden_spirits,
-        )
-        if any(inference_sections):
-            self._category("NHÃN SUY RA THEO QUY TẮC")
+    def inferences(self, reading: Reading, enabled: ReportSections) -> str:
         if enabled.primary_line_time_statuses:
             self._line_time_statuses(reading)
         if enabled.moving_line_relations:
@@ -157,8 +115,7 @@ class _TextReportSession:
             self._branch_relations(reading)
         if enabled.hidden_spirits:
             self._hidden_spirits(reading)
-
-        return self._stream.getvalue()
+        return self._with_heading("NHÃN SUY RA THEO QUY TẮC")
 
     def _print(self, text: str = "") -> None:
         print(text, file=self._stream)
@@ -168,19 +125,50 @@ class _TextReportSession:
         self._print(title)
         self._print("-" * REPORT_WIDTH)
 
-    def _category(self, title: str) -> None:
-        self._print()
-        self._print(f"[{title}]")
+    def _calendar(self, calendar: CalendarContext) -> None:
+        self._section("CAN CHI")
+        self._print(f"  Thời điểm      : {calendar.input_text}")
+        self._print(f"  Đang trong tiết: {calendar.current_term}")
+        self._print(f"  Năm Can Chi    : {calendar.year}")
+        self._print(f"  Tháng Can Chi  : {calendar.month}")
+        self._print(f"  Ngày Can Chi   : {calendar.day}")
+        self._print(f"  Giờ Can Chi    : {calendar.hour}")
+        boundary = "23:00 (đầu giờ Tý)" if calendar.day_boundary == "zi" else "00:00"
+        self._print(f"  Đổi ngày lúc   : {boundary}")
 
-    def _casting(self, results) -> None:
+    def _time_influences(self, reading: Reading) -> None:
+        self._section("THỜI LỆNH / NHẬT NGUYỆT")
+        calendar = reading.calendar
+        self._print(f"  Nhật thần      : {calendar.day}")
+        self._print(f"  Nguyệt kiến    : {calendar.month.branch} ({calendar.month})")
+        self._print(
+            "  Tuần không     : "
+            + ", ".join(void_branches(calendar.day.stem, calendar.day.branch))
+        )
+        policy_text = {
+            "strength": "vượng/tướng hoặc được Nhật trợ",
+            "seasonal-only": "chỉ xét vượng/tướng theo tháng",
+            "clash-only": "chỉ ghi Nhật xung, không suy nhãn",
+        }.get(reading.day_clash_policy, "quy tắc tùy chỉnh qua DayClashPolicy")
+        self._print(f"  Nhật xung      : {policy_text}")
+        self._print("  Vượng suy      : đồng hành=Vượng · tháng sinh=Tướng · sinh tháng=Hưu")
+        self._print("                    khắc tháng=Tù · tháng khắc=Tử")
+
+    def _hexagram(
+        self, title: str, hexagram: Hexagram, metadata: HexagramMetadata
+    ) -> None:
+        self._section(f"{title} — {metadata.name_vi} ({metadata.name_han})")
+        self._hexagram_metadata(metadata)
+        self._hexagram_ascii(hexagram)
+
+    def _casting(self, results: tuple[CastLineResult, ...]) -> None:
         self._section("GIEO HÀO — SƠ → THƯỢNG")
-        names = {6: "Lão âm", 7: "Thiếu dương", 8: "Thiếu âm", 9: "Lão dương"}
         for number, result in enumerate(results, 1):
             value = int(result.value)
             faces = " ".join("ngửa" if coin else "sấp" for coin in result.coins)
             moving = "  ● động" if result.value.is_moving else ""
             self._print(
-                f"  Hào {number}  {faces:<18} → {value} · {names[value]}{moving}"
+                f"  Hào {number}  {faces:<18} → {value} · {_LINE_NAMES[value]}{moving}"
             )
 
     def _hexagram_ascii(self, hexagram: Hexagram) -> None:
@@ -273,16 +261,15 @@ class _TextReportSession:
             )
 
     @staticmethod
-    def _probability_text(probability) -> str:
+    def _probability_text(probability: RationalProbability) -> str:
         percent = Decimal(100 * probability.numerator) / probability.denominator
         return f"{probability.numerator}/{probability.denominator} ({percent:f}%)"
 
-    def _casting_statistics(self, statistics) -> None:
+    def _casting_statistics(self, statistics: CastingStatistics) -> None:
         self._section("THỐNG KÊ PHÉP GIEO BA ĐỒNG XU")
-        names = {6: "Lão âm", 7: "Thiếu dương", 8: "Thiếu âm", 9: "Lão dương"}
         for item in statistics.line_values:
             self._print(
-                f"  P({int(item.value)} — {names[int(item.value)]}) = "
+                f"  P({int(item.value)} — {_LINE_NAMES[int(item.value)]}) = "
                 f"{self._probability_text(item.probability)}"
             )
         self._print(
@@ -340,7 +327,9 @@ class _TextReportSession:
         source = "chủ" if ref.source == "primary" else "biến"
         return f"{source} Hào {ref.position} {ref.branch}"
 
-    def _print_branch_pairs(self, title, relations) -> None:
+    def _print_branch_pairs(
+        self, title: str, relations: tuple[BranchPairRelation, ...]
+    ) -> None:
         self._print(f"  {title}:")
         if not relations:
             self._print("    Không phát hiện quan hệ.")

@@ -20,8 +20,9 @@ class CoinCaster:
         self.source = source or SecretsCoinSource()
 
     def cast_line(self) -> CastLineResult:
-        coins = tuple(self.source.flip() for _ in range(3))
-        return CastLineResult(LineValue(6 + sum(coins)), coins)  # type: ignore[arg-type]
+        first, second, third = (self.source.flip() for _ in range(3))
+        coins = (first, second, third)
+        return CastLineResult(LineValue(6 + sum(coins)), coins)
 
     def cast(self) -> tuple[Hexagram, tuple[CastLineResult, ...]]:
         results = tuple(self.cast_line() for _ in range(6))

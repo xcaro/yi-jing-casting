@@ -1,17 +1,23 @@
 # Yi Jing Casting
 
-Cài các gói trong môi trường Python của dự án rồi chạy chương trình.
+Cài [uv](https://docs.astral.sh/uv/getting-started/installation/), rồi chạy
+từ thư mục gốc của dự án.
 
 ```bash
-python -m pip install -r requirements.txt
-python yi_jing.py
+./run.sh
+./run.sh --help
 ```
+
+`run.sh` dùng `uv run --locked --no-dev` để tạo hoặc cập nhật `.venv`
+theo [uv.lock](uv.lock). Lần đầu có thể cần mạng để tải Python và thư viện.
+Dự án mặc định dùng Python 3.11 vì `pyswisseph` có gói dựng sẵn cho phiên bản
+này trên macOS. Không cần kích hoạt môi trường ảo trước khi chạy.
 
 ## Thời điểm gieo và tiết khí
 
 ```bash
-python yi_jing.py --time "2026-02-04 03:02:07.929000+07:00" --day-boundary zi
-python -m yi_jing.interfaces.ganzhi_cli 2026-02-04 03:02:08 --tz 7
+./run.sh --time "2026-02-04 03:02:07.929000+07:00" --day-boundary zi
+uv run --locked --no-dev -m yi_jing.interfaces.ganzhi_cli 2026-02-04 03:02:08 --tz 7
 ```
 
 `--time` nhận ngày và giờ, có thể thêm giây và tối đa sáu chữ số thập phân
@@ -88,7 +94,7 @@ cấu hình trên: đa số được bật, riêng `casting_statistics` và
 `derived_hexagrams` được tắt:
 
 ```bash
-python yi_jing.py --config my-report-config.json
+./run.sh --config my-report-config.json
 ```
 
 Ba mặt đồng xu của từng hào được giữ để kiểm tra/audit. Sau khi đã có tổng
@@ -100,8 +106,11 @@ Dùng tùy chọn sau để vừa in báo cáo văn bản, vừa xuất JSON có
 điểm gieo vào thư mục hiện tại:
 
 ```bash
-python yi_jing.py --export json
+./run.sh --export json
 ```
+
+Khi gọi `run.sh` từ thư mục khác, đường dẫn tương đối của `--config` và
+thư mục xuất JSON đều tính từ nơi gọi lệnh.
 
 Tên tệp giữ cả phần lẻ của giây nếu có. Gieo lại với cùng thời điểm và cùng
 độ lệch UTC sẽ ghi đè tệp cũ.
@@ -119,7 +128,6 @@ Test được tổ chức theo các layer `domain`, `application`, `infrastructu
 `interfaces` và `selfcheck`:
 
 ```bash
-python -m pip install pytest
-python -m pytest -q
-python -m yi_jing.selfcheck
+uv run --locked -m pytest -q
+uv run --locked -m yi_jing.selfcheck
 ```

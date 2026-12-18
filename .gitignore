@@ -5,12 +5,15 @@
 .idea/
 *.iml
 
+# uv local environment and cache (track .python-version and uv.lock)
+.venv/
+.uv-cache/
+
 # Python
 __pycache__/
 *.py[cod]
 *$py.class
 .Python
-.venv/
 venv/
 env/
 ENV/

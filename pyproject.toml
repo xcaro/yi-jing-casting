@@ -1,0 +1,8 @@
+[project]
+name = "yi-jing-casting"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["pyswisseph==2.10.3.2"]
+
+[dependency-groups]
+dev = ["pytest>=9,<10"]

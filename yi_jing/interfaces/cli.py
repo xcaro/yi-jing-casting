@@ -24,6 +24,7 @@ def build_parser(
     default_config_path: str | Path = DEFAULT_REPORT_CONFIG_PATH,
 ) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
+        prog="./run.sh",
         description="Gieo Tam Tiền 3 đồng xu × 6 hào và lập bảng Lục Hào."
     )
     parser.add_argument(

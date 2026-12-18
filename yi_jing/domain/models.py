@@ -4,6 +4,18 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Iterable
 
+from yi_jing.domain.data import (
+    BRANCH_ELEMENT,
+    BRANCHES,
+    SIX_RELATIONS_ORDER,
+    stem_branch_indices,
+)
+
+
+def _validate_position(position: int) -> None:
+    if type(position) is not int or not 1 <= position <= 6:
+        raise ValueError("Vị trí hào phải là số nguyên trong khoảng 1..6")
+
 
 class LineValue(IntEnum):
     OLD_YIN = 6
@@ -105,8 +117,7 @@ class Line:
     value: LineValue | int
 
     def __post_init__(self) -> None:
-        if not 1 <= self.position <= 6:
-            raise ValueError("Vị trí hào phải nằm trong khoảng 1..6")
+        _validate_position(self.position)
         try:
             value = LineValue(self.value)
         except (TypeError, ValueError) as exc:
@@ -163,12 +174,7 @@ class StemBranch:
     branch: str
 
     def __post_init__(self) -> None:
-        from yi_jing.domain.data import BRANCHES, STEMS
-
-        if self.stem not in STEMS:
-            raise ValueError(f"Thiên can không hợp lệ: {self.stem}")
-        if self.branch not in BRANCHES:
-            raise ValueError(f"Địa chi không hợp lệ: {self.branch}")
+        stem_branch_indices(self.stem, self.branch)
 
     def __str__(self) -> str:
         return f"{self.stem} {self.branch}"
@@ -297,8 +303,10 @@ class SixLineRow:
     god: str
 
     def __post_init__(self) -> None:
-        if not 1 <= self.position <= 6:
-            raise ValueError("Vị trí hào phải nằm trong khoảng 1..6")
+        _validate_position(self.position)
+        stem_branch_indices(self.stem, self.branch)
+        if BRANCH_ELEMENT[self.branch] != self.element:
+            raise ValueError("Địa chi và ngũ hành của hào không khớp")
         object.__setattr__(self, "value", LineValue(self.value))
 
     @property
@@ -353,6 +361,7 @@ class MovingLineRelation:
     labels: tuple[str, ...] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
+        _validate_position(self.position)
         object.__setattr__(self, "value", LineValue(self.value))
         if not self.value.is_moving:
             raise ValueError("Quan hệ biến hóa chỉ áp dụng cho hào động")
@@ -371,12 +380,9 @@ class BranchLineRef:
     hidden_moving: bool = False
 
     def __post_init__(self) -> None:
-        from yi_jing.domain.data import BRANCHES
-
         if self.source not in ("primary", "changed"):
             raise ValueError("Nguồn hào phải là 'primary' hoặc 'changed'")
-        if not 1 <= self.position <= 6:
-            raise ValueError("Vị trí hào phải nằm trong khoảng 1..6")
+        _validate_position(self.position)
         if self.branch not in BRANCHES:
             raise ValueError(f"Địa chi không hợp lệ: {self.branch}")
 
@@ -449,6 +455,7 @@ class HexagramBranchRelations:
     six_combine_hexagram: bool = False
     six_clash_hexagram: bool = False
     changed_pairs_evaluated: bool = False
+    count_hidden_moving: bool = True
 
     @property
     def moving_pairs(self) -> tuple[BranchPairRelation, ...]:
@@ -489,6 +496,7 @@ class HiddenSpirit:
     def position(self) -> int:
         return self.hidden_row.position
 
+
 @dataclass(frozen=True, slots=True)
 class Reading:
     primary: Hexagram
@@ -510,13 +518,33 @@ class Reading:
             raise ValueError("Một Reading phải có đúng sáu dòng cho mỗi quẻ")
         if self.changed != self.primary.transformed():
             raise ValueError("Quẻ biến không khớp với quẻ chủ")
-        if len(self.moving_relations) != len(self.primary.moving_positions):
-            raise ValueError("Số quan hệ biến phải bằng số hào động")
+        if (
+            self.primary_metadata.bits != self.primary.bits
+            or self.changed_metadata.bits != self.changed.bits
+        ):
+            raise ValueError("Thông tin quẻ không khớp với các hào")
+        for line, primary, changed in zip(self.primary.lines, self.primary_rows, self.changed_rows):
+            if (
+                primary.row.position != line.position
+                or changed.position != line.position
+                or primary.row.value != line.value
+                or changed.value != line.value.changed
+            ):
+                raise ValueError("Vị trí hoặc giá trị dòng Lục Hào không khớp với quẻ")
+        if tuple(r.position for r in self.moving_relations) != self.primary.moving_positions:
+            raise ValueError("Quan hệ biến phải khớp từng vị trí hào động")
+        present = {item.row.six_relation for item in self.primary_rows}
+        expected_missing = tuple(name for name in SIX_RELATIONS_ORDER if name not in present)
         hidden_relations = tuple(
             spirit.hidden_row.six_relation for spirit in self.hidden_spirits
         )
-        if hidden_relations != self.missing_relations:
+        if hidden_relations != self.missing_relations or self.missing_relations != expected_missing:
             raise ValueError("Phục thần phải khớp các Lục thân vắng mặt")
+        if any(
+            spirit.flying_line != self.primary_rows[spirit.position - 1]
+            for spirit in self.hidden_spirits
+        ):
+            raise ValueError("Phi thần phải là hào quẻ chủ cùng vị trí với Phục thần")
         if self.structural_analysis.primary.hexagram.bits != self.primary.bits:
             raise ValueError("Phân tích cấu trúc không khớp quẻ chủ")
         structural_positions = tuple(

@@ -46,3 +46,15 @@ STEMS = tuple(source.STEMS)
 THREE_PUNISHMENT_GROUPS = tuple(
     frozenset(group) for group in source.THREE_PUNISHMENT_GROUPS
 )
+
+
+def stem_branch_indices(stem: str, branch: str) -> tuple[int, int]:
+    """The 60-day cycle pairs stems and branches of the same polarity."""
+    if stem not in STEMS:
+        raise ValueError(f"Thiên can không hợp lệ: {stem}")
+    if branch not in BRANCHES:
+        raise ValueError(f"Địa chi không hợp lệ: {branch}")
+    stem_index, branch_index = STEMS.index(stem), BRANCH_INDEX[branch]
+    if stem_index % 2 != branch_index % 2:
+        raise ValueError(f"Cặp Can Chi không có trong vòng lục thập hoa giáp: {stem} {branch}")
+    return stem_index, branch_index

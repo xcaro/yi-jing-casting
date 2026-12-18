@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from decimal import Decimal
 from io import StringIO
 
 from yi_jing.domain.config import coerce_report_sections
+from yi_jing.domain.data import THREE_HARMONY_FORMATION_DEFINITIONS
 from yi_jing.domain.reference_data import TRIGRAM_HAN
 from yi_jing.domain.models import (
     BranchLineRef,
@@ -44,7 +46,7 @@ class _TextReportSession:
             self._print("=" * REPORT_WIDTH)
 
         fact_sections = (
-            enabled.casting,
+            enabled.casting and bool(report.casting),
             enabled.casting_statistics,
             enabled.ganzhi,
             enabled.primary_hexagram,
@@ -272,10 +274,8 @@ class _TextReportSession:
 
     @staticmethod
     def _probability_text(probability) -> str:
-        return (
-            f"{probability.numerator}/{probability.denominator} "
-            f"({probability.decimal * 100:.3f}%)"
-        )
+        percent = Decimal(100 * probability.numerator) / probability.denominator
+        return f"{probability.numerator}/{probability.denominator} ({percent:f}%)"
 
     def _casting_statistics(self, statistics) -> None:
         self._section("THỐNG KÊ PHÉP GIEO BA ĐỒNG XU")
@@ -381,6 +381,8 @@ class _TextReportSession:
             )
 
         self._print("  Tam hợp cục:")
+        if not relations.count_hidden_moving:
+            self._print("    Chỉ tính hào động khi xét chi được kích hoạt.")
         if not relations.three_harmonies:
             self._print("    Không có bộ đủ hai chi để lập ứng viên.")
         scope_names = {
@@ -388,30 +390,16 @@ class _TextReportSession:
             "inner-transformation": "nội quái chủ/biến",
             "outer-transformation": "ngoại quái chủ/biến",
         }
-        rule_names = {
-            "three-primary-moving": "đủ bộ; ba hào động/ám động",
-            "two-primary-moving-one-static": "đủ bộ; hai hào động/ám động",
-            "inner-transformation": "hào 1 và 3 động, biến ra đủ bộ",
-            "outer-transformation": "hào 4 và 6 động, biến ra đủ bộ",
-            "insufficient-active-lines": (
-                "đủ bộ nhưng chưa đủ hai hào động/ám động"
-            ),
-            "missing-one-branch": "thiếu một chi",
-        }
         for result in relations.three_harmonies:
             members = ", ".join(self._branch_ref_text(ref) for ref in result.members)
             state = "THÀNH CỤC" if result.formed else "chưa thành cục"
-            missing = (
-                f"; thiếu {', '.join(result.missing_branches)}"
-                if result.missing_branches
-                else ""
-            )
+            reason = THREE_HARMONY_FORMATION_DEFINITIONS[result.formation_rule]
+            if result.missing_branches:
+                reason += f" Còn thiếu {', '.join(result.missing_branches)}."
             self._print(
                 f"    {result.element} [{scope_names[result.scope]}]: {members}"
             )
-            self._print(
-                f"      {state} — {rule_names[result.formation_rule]}{missing}."
-            )
+            self._print(f"      {state} — {reason}")
         self._print("  ★ cặp có ít nhất một hào thực sự động.")
 
     def _hidden_spirits(self, reading: Reading) -> None:

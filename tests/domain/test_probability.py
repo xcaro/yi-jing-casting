@@ -9,6 +9,24 @@ from yi_jing.domain.probability import casting_statistics
 
 
 class CastingProbabilityTests(unittest.TestCase):
+    def test_all_18_coin_outcomes_match_the_exact_distribution(self):
+        # Keep repetitions. Different triples with the same sum are equally
+        # likely outcomes and must each contribute to the counts.
+        totals = [sum(coins) for coins in itertools.product((2, 3), repeat=3)]
+        moving_counts = Counter()
+        primary_counts = Counter()
+        for values in itertools.product(totals, repeat=6):
+            moving_counts[values.count(6) + values.count(9)] += 1
+            primary_counts[tuple(value % 2 for value in values)] += 1
+        stats = casting_statistics()
+        self.assertEqual(len(primary_counts), 64)
+        for count in primary_counts.values():
+            self.assertEqual(RationalProbability(count, 2**18), stats.primary_hexagram)
+        for item in stats.moving_line_counts:
+            observed = RationalProbability(moving_counts[item.count], 2**18)
+            self.assertEqual(item.probability, observed)
+            self.assertEqual(Fraction(observed.decimal), Fraction(moving_counts[item.count], 2**18))
+
     def test_eight_coin_outcomes_match_exact_line_probabilities(self):
         observed = Counter(
             6 + sum(coins)

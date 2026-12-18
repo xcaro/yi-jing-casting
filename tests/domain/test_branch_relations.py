@@ -133,6 +133,24 @@ class WholeHexagramBranchRelationTests(unittest.TestCase):
         self.assertTrue(enabled.changed_pairs_evaluated)
         self.assertTrue(enabled.changed_pairs)
 
+    def test_harmony_policy_does_not_erase_hidden_movement(self):
+        values = (6, 6, 7, 8, 6, 7)
+        for count_hidden in (True, False):
+            with self.subTest(count_hidden=count_hidden):
+                reading = self.reading(
+                    values,
+                    branch_policy=BranchRelationPolicy(count_hidden_moving=count_hidden),
+                )
+                relations = reading.branch_relations
+                fire = next(
+                    group for group in relations.three_harmonies
+                    if group.element == "Hỏa" and group.scope == "primary"
+                )
+                self.assertTrue(reading.primary_rows[3].status.hidden_moving)
+                self.assertTrue(next(ref for ref in fire.members if ref.position == 4).hidden_moving)
+                self.assertEqual(fire.formed, count_hidden)
+                self.assertEqual(relations.count_hidden_moving, count_hidden)
+
     def test_three_harmony_distinguishes_formed_incomplete_and_inactive(self):
         all_moving = self.reading((6, 6, 6, 6, 6, 6)).branch_relations
         formed = next(

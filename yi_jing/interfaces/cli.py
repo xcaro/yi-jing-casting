@@ -17,6 +17,7 @@ from yi_jing.infrastructure.config import (
 )
 from yi_jing.interfaces.json_report import JsonReportRenderer
 from yi_jing.interfaces.text_report import TextReportRenderer
+from yi_jing.interfaces.timestamps import parse_timestamp
 
 
 def build_parser(
@@ -27,7 +28,10 @@ def build_parser(
     )
     parser.add_argument(
         "--time",
-        help="Thời điểm YYYY-MM-DD HH:MM:SS+07:00. Nếu bỏ trống, dùng thời gian hiện tại.",
+        help=(
+            "Thời điểm YYYY-MM-DD HH:MM:SS+07:00, tối đa 6 chữ số thập phân "
+            "của giây. Mặc định là hiện tại."
+        ),
     )
     parser.add_argument(
         "--day-boundary",
@@ -63,7 +67,8 @@ def build_parser(
 def json_export_filename(timestamp: datetime) -> str:
     if timestamp.tzinfo is None or timestamp.utcoffset() is None:
         timestamp = timestamp.astimezone()
-    return f"yi-jing-{timestamp.strftime('%Y%m%d-%H%M%S%z')}.json"
+    pattern = "%Y%m%d-%H%M%S.%f%z" if timestamp.microsecond else "%Y%m%d-%H%M%S%z"
+    return f"yi-jing-{timestamp.strftime(pattern)}.json"
 
 
 class IChingCli:
@@ -103,20 +108,23 @@ class IChingCli:
         except ValueError as exc:
             parser.error(str(exc))
 
-        if args.time:
+        if args.time is not None:
             try:
-                timestamp = datetime.fromisoformat(args.time)
+                timestamp = parse_timestamp(args.time)
             except ValueError:
                 parser.error(f"Thời điểm không hợp lệ: {args.time}")
         else:
             timestamp = self.now()
 
+        try:
+            calendar = self.calendar_provider.for_timestamp(
+                timestamp, day_boundary=args.day_boundary
+            )
+        except (ValueError, OverflowError) as exc:
+            parser.error(str(exc))
+
         hexagram, cast_results = self.caster.cast()
         output = stream if stream is not None else sys.stdout
-
-        calendar = self.calendar_provider.for_timestamp(
-            timestamp, day_boundary=args.day_boundary
-        )
         reading = self.reading_builder.build(
             hexagram, calendar, args.day_clash_policy
         )

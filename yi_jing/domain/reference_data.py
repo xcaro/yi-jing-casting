@@ -92,12 +92,12 @@ BRANCH_PAIR_RELATION_DEFINITIONS = {
 }
 
 THREE_HARMONY_FORMATION_DEFINITIONS = {
-    "three-primary-moving": "Đủ ba chi trên quẻ chủ và cả ba chi được hào động/ám động kích hoạt.",
-    "two-primary-moving-one-static": "Đủ ba chi trên quẻ chủ, hai chi được hào động/ám động kích hoạt.",
-    "inner-transformation": "Hào 1 và 3 động; các chi chủ/biến tại hai vị trí hợp đủ bộ.",
-    "outer-transformation": "Hào 4 và 6 động; các chi chủ/biến tại hai vị trí hợp đủ bộ.",
-    "insufficient-active-lines": "Đủ ba chi nhưng có ít hơn hai hào động/ám động.",
-    "missing-one-branch": "Mới có hai chi; thiếu một chi nên chưa thành cục.",
+    "three-primary-moving": "Cả ba chi trên quẻ chủ đều được kích hoạt.",
+    "two-primary-moving-one-static": "Đủ bộ và có hai chi khác nhau được kích hoạt.",
+    "inner-transformation": "Hào 1 và 3 động, các chi chủ và biến ở hai vị trí này hợp đủ bộ.",
+    "outer-transformation": "Hào 4 và 6 động, các chi chủ và biến ở hai vị trí này hợp đủ bộ.",
+    "insufficient-active-lines": "Đủ bộ nhưng chưa có hai chi khác nhau được kích hoạt.",
+    "missing-one-branch": "Quẻ chủ chỉ có hai chi trong bộ.",
 }
 
 # Tiến/thoái thần: tám cặp cùng ngũ hành dùng cho hào động → hào biến.

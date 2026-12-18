@@ -54,6 +54,19 @@ class JsonReportConfigLoaderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "report_sections"):
             JsonReportConfigLoader().load(self.write_config({}))
 
+    def test_explicit_null_cannot_enable_the_defaults(self):
+        with self.assertRaisesRegex(ValueError, "report_sections"):
+            JsonReportConfigLoader().load(self.write_config({"report_sections": None}))
+
+    def test_duplicate_keys_cannot_silently_change_the_report(self):
+        path = self.write_config({})
+        path.write_text('{"report_sections":{"casting":false,"casting":true}}', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "casting"):
+            JsonReportConfigLoader().load(path)
+
+    def test_shipped_config_matches_the_api_defaults(self):
+        self.assertEqual(JsonReportConfigLoader().load(), ReportSections())
+
     def test_unknown_top_level_key_is_rejected(self):
         path = self.write_config({"report_sections": {}, "extra": True})
         with self.assertRaisesRegex(ValueError, "extra"):

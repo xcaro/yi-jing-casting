@@ -4,6 +4,7 @@ import argparse
 from typing import Sequence
 
 from yi_jing.infrastructure.sexagenary import get_ganzhi
+from yi_jing.interfaces.timestamps import parse_timestamp
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -15,7 +16,7 @@ def build_parser() -> argparse.ArgumentParser:
         "time",
         nargs="?",
         default="12:00",
-        help="Giờ:phút (HH:MM), mặc định 12:00",
+        help="Giờ địa phương HH:MM hoặc HH:MM:SS[.ffffff], mặc định 12:00",
     )
     parser.add_argument(
         "--tz",
@@ -36,18 +37,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        year, month, day = (int(value) for value in args.date.split("-"))
-        hour, minute = (int(value) for value in args.time.split(":"))
+        local = parse_timestamp(f"{args.date} {args.time}")
     except ValueError:
-        parser.error("Ngày/giờ không hợp lệ; dùng YYYY-MM-DD và HH:MM")
+        parser.error("Ngày/giờ không hợp lệ. Dùng YYYY-MM-DD và HH:MM hoặc HH:MM:SS[.ffffff]")
+    if local.tzinfo is not None:
+        parser.error("Chỉ nhập độ lệch UTC qua --tz")
 
     try:
         result = get_ganzhi(
-            year,
-            month,
-            day,
-            hour,
-            minute,
+            local.year,
+            local.month,
+            local.day,
+            local.hour,
+            local.minute,
+            second=local.second,
+            microsecond=local.microsecond,
             tz_offset=args.tz,
             day_boundary=args.day_boundary,
         )

@@ -11,7 +11,6 @@ from yi_jing.domain.data import (
     BRANCH_COMBINE,
     BRANCH_ELEMENT,
     BRANCH_HARM,
-    BRANCH_INDEX,
     ELEMENT_ABSOLUTE_BRANCH,
     ELEMENT_CONTROLS,
     ELEMENT_GENERATES,
@@ -27,9 +26,9 @@ from yi_jing.domain.data import (
     SIX_RELATIONS_ORDER,
     SIX_GODS_BY_STEM,
     SIX_GODS_ORDER,
-    STEMS,
     THREE_HARMONY_GROUPS,
     THREE_PUNISHMENT_GROUPS,
+    stem_branch_indices,
 )
 from yi_jing.domain.models import (
     AnalyzedLine,
@@ -56,6 +55,16 @@ class DayClashPolicy:
     classify: bool = True
     strong_seasonal_states: tuple[str, ...] = ("Vượng", "Tướng")
     day_support_counts: bool = True
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.classify, bool) or not isinstance(self.day_support_counts, bool):
+            raise ValueError("classify và day_support_counts phải là true/false")
+        states = self.strong_seasonal_states
+        if not isinstance(states, (tuple, list)) or any(
+            state not in SEASONAL_STATE_RULES.values() for state in states
+        ):
+            raise ValueError("Danh sách trạng thái vượng suy không hợp lệ")
+        object.__setattr__(self, "strong_seasonal_states", tuple(states))
 
 
 DAY_CLASH_POLICIES = {
@@ -235,8 +244,7 @@ def six_gods(day_stem: str) -> tuple[str, ...]:
 
 
 def void_branches(day_stem: str, day_branch: str) -> tuple[str, str]:
-    stem_index = STEMS.index(day_stem)
-    branch_index = BRANCH_INDEX[day_branch]
+    stem_index, branch_index = stem_branch_indices(day_stem, day_branch)
     start = (branch_index - stem_index) % 12
     return BRANCHES[(start + 10) % 12], BRANCHES[(start + 11) % 12]
 
@@ -453,6 +461,8 @@ def _relations_for_pairs(
 def _three_harmony_results(
     primary_refs: tuple[BranchLineRef, ...],
     changed_refs: tuple[BranchLineRef, ...],
+    *,
+    count_hidden_moving: bool,
 ) -> tuple[ThreeHarmonyResult, ...]:
     results: list[ThreeHarmonyResult] = []
     for element, branches in THREE_HARMONY_GROUPS.items():
@@ -465,7 +475,10 @@ def _three_harmony_results(
         )
         missing = tuple(branch for branch in branches if branch not in present)
         if len(present) >= 2:
-            active_branches = {ref.branch for ref in members if ref.active}
+            active_branches = {
+                ref.branch for ref in members
+                if (ref.active if count_hidden_moving else ref.moving)
+            }
             if not missing and len(active_branches) >= 2:
                 rule = (
                     "three-primary-moving"
@@ -538,9 +551,7 @@ def analyze_hexagram_branch_relations(
             position=line.row.position,
             branch=line.row.branch,
             moving=line.row.is_moving,
-            hidden_moving=(
-                line.status.hidden_moving if resolved.count_hidden_moving else False
-            ),
+            hidden_moving=line.status.hidden_moving,
         )
         for line in primary_lines
     )
@@ -572,7 +583,9 @@ def analyze_hexagram_branch_relations(
         primary_pairs=primary_pairs,
         primary_changed_pairs=primary_changed_pairs,
         changed_pairs=changed_pairs,
-        three_harmonies=_three_harmony_results(primary_refs, changed_refs),
+        three_harmonies=_three_harmony_results(
+            primary_refs, changed_refs, count_hidden_moving=resolved.count_hidden_moving
+        ),
         six_combine_hexagram=all(
             BRANCH_COMBINE[first.branch] == second.branch
             for first, second in corresponding
@@ -582,6 +595,7 @@ def analyze_hexagram_branch_relations(
             for first, second in corresponding
         ),
         changed_pairs_evaluated=resolved.include_changed_pairs,
+        count_hidden_moving=resolved.count_hidden_moving,
     )
 
 
@@ -661,6 +675,8 @@ def classify_moving_line_relation(
         raise ValueError("Chỉ phân loại quan hệ biến hóa cho hào thực sự động")
     if primary.position != changed.position:
         raise ValueError("Hào chủ và hào biến phải ở cùng vị trí")
+    if changed.value != primary.value.changed:
+        raise ValueError("Giá trị hào biến phải theo quy tắc 6 → 7 hoặc 9 → 8")
 
     flags = {
         "hoi_dau_sinh": False,

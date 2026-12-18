@@ -15,6 +15,8 @@ Kinh độ biểu kiến địa tâm của Mặt Trời được lấy từ Swis
 """
 
 from datetime import datetime, timedelta
+from math import isfinite, ulp
+from pathlib import Path
 
 import swisseph as swe
 
@@ -34,10 +36,26 @@ TIET_NAMES = ["Lập Xuân", "Kinh Trập", "Thanh Minh", "Lập Hạ", "Mang Ch
 
 REF_YEAR = 1984
 
+# Swiss Ephemeris honors an explicit SE_EPHE_PATH before this bundled dataset.
+swe.set_ephe_path(str(Path(__file__).with_name("ephe")))
+
 
 def sun_longitude_deg(jd):
-    """Kinh độ biểu kiến địa tâm của Mặt Trời (độ, 0–360), tại JD theo UT."""
-    coordinates, _ = swe.calc_ut(jd, swe.SUN, swe.FLG_SWIEPH)
+    """Kinh độ biểu kiến địa tâm của Mặt Trời (độ, 0–360), tại JD theo UT1."""
+    if not isfinite(jd):
+        raise ValueError("Ngày Julius phải là một số hữu hạn")
+    try:
+        coordinates, flags = swe.calc_ut(jd, swe.SUN, swe.FLG_SWIEPH)
+    except swe.Error as exc:
+        raise ValueError(f"Swiss Ephemeris không tính được kinh độ Mặt Trời. {exc}") from exc
+    # The Sun can still have FLG_SWIEPH when the Moon fell back to Moshier.
+    planet_de = swe.get_current_file_data(0)[3]
+    moon_de = swe.get_current_file_data(1)[3]
+    if not flags & swe.FLG_SWIEPH or not planet_de or planet_de != moon_de:
+        raise ValueError(
+            "Thiếu dữ liệu hành tinh và Mặt Trăng cùng phiên bản Swiss Ephemeris "
+            "cho thời điểm này. Kiểm tra SE_EPHE_PATH."
+        )
     return coordinates[0] % 360.0
 
 
@@ -75,6 +93,27 @@ def tiet_index(jd):
     return int(shifted // 30.0)
 
 
+def _term_at_utc(utc: datetime) -> int:
+    try:
+        _, jd_ut1 = swe.utc_to_jd(
+            utc.year, utc.month, utc.day, utc.hour, utc.minute,
+            utc.second + utc.microsecond / 1_000_000, swe.GREG_CAL,
+        )
+    except swe.Error as exc:
+        raise ValueError(f"Swiss Ephemeris không đổi được UTC sang UT1. {exc}") from exc
+
+    # UTC → TT → UT1 and the ephemeris use double-precision Julian dates.
+    # Do not pick a month if rounding those conversions can cross a boundary.
+    margin = 2 * ulp(jd_ut1)
+    before = tiet_index(jd_ut1 - margin)
+    after = tiet_index(jd_ut1 + margin)
+    if before != after:
+        raise ValueError(
+            "Thời điểm quá sát mốc chuyển tiết để xác định tháng với độ chính xác hiện có."
+        )
+    return before
+
+
 def year_ganzhi(bazi_year):
     """bazi_year: năm dương lịch đã hiệu chỉnh theo mốc Lập Xuân."""
     diff = bazi_year - REF_YEAR
@@ -105,38 +144,40 @@ def hour_ganzhi(day_can_idx, hour):
 
 
 def get_ganzhi(
-    year, month, day, hour=12, minute=0, tz_offset=7.0, day_boundary="zi"
+    year, month, day, hour=12, minute=0, tz_offset=7.0, day_boundary="zi",
+    *, second=0, microsecond=0,
 ):
     """Tính Can Chi năm/tháng/ngày/giờ theo tiết khí cho một thời điểm dương lịch."""
     if day_boundary not in ("zi", "midnight"):
         raise ValueError("day_boundary phải là 'zi' hoặc 'midnight'")
+    if type(tz_offset) not in (int, float) or not -24 < tz_offset < 24:
+        raise ValueError("Độ lệch múi giờ UTC phải lớn hơn -24 và nhỏ hơn 24 giờ")
+    try:
+        local = datetime(year, month, day, hour, minute, second, microsecond)
+        utc = local - timedelta(hours=tz_offset)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Ngày/giờ không hợp lệ") from exc
 
-    jd_ut = julian_date(year, month, day, hour, minute) - tz_offset / 24.0
-    ti = tiet_index(jd_ut)
-
-    lap_xuan_jd = find_lap_xuan_boundary(year)
-    if jd_ut < lap_xuan_jd:
-        bazi_year = year - 1
-    else:
-        bazi_year = year
+    ti = _term_at_utc(utc)
+    # Trước Lập Xuân, đầu năm dương lịch vẫn thuộc tháng Tý hoặc Sửu.
+    # Dùng cùng một kết quả chuyển tiết cho cả trụ năm và trụ tháng.
+    before_lap_xuan = month <= 2 and MONTH_CHI_ORDER[ti] in ("Tý", "Sửu")
+    bazi_year = year - 1 if before_lap_xuan else year
 
     year_can_idx, year_chi_idx = year_ganzhi(bazi_year)
     month_can_idx, month_chi_name = month_ganzhi(year_can_idx, ti)
     month_chi_idx = CHI.index(month_chi_name)
 
-    day_for_jdn = (year, month, day)
+    jdn = jdn_noon(year, month, day)
     if day_boundary == "zi" and hour >= 23:
-        nd = datetime(year, month, day)
-        nd2 = nd + timedelta(days=1)
-        day_for_jdn = (nd2.year, nd2.month, nd2.day)
-
-    jdn = jdn_noon(*day_for_jdn)
+        jdn += 1
     day_can_idx, day_chi_idx = day_ganzhi(jdn)
 
     hour_can_idx, hour_chi_idx = hour_ganzhi(day_can_idx, hour)
 
+    timespec = "auto" if second or microsecond else "minutes"
     return {
-        "input": f"{year:04d}-{month:02d}-{day:02d} {hour:02d}:{minute:02d} (UTC+{tz_offset})",
+        "input": f"{local.isoformat(' ', timespec=timespec)} (UTC{tz_offset:+})",
         "tiet_khi_hien_tai": TIET_NAMES[ti],
         "nam": f"{CAN[year_can_idx]} {CHI[year_chi_idx]}",
         "thang": f"{CAN[month_can_idx]} {CHI[month_chi_idx]}",
@@ -149,7 +190,8 @@ def find_lap_xuan_boundary(year, search_span_days=40):
     """Find the transition into Lập Xuân (solar-term index 0)."""
     target_index = 0
     center_jd = julian_date(year, 2, 4, 0, 0)
-    lo = center_jd - search_span_days
+    # Avoid requesting the previous year's ephemeris at the start of a file.
+    lo = max(center_jd - search_span_days, julian_date(year, 1, 1))
     hi = center_jd + search_span_days
 
     def idx_at(jd):

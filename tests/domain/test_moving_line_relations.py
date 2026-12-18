@@ -5,6 +5,7 @@ from yi_jing.domain.models import Hexagram, SixLineRow
 from yi_jing.domain.reference_data import (
     ADVANCING_BRANCH,
     BRANCH_ELEMENT,
+    BRANCH_INDEX,
     ELEMENT_ABSOLUTE_BRANCH,
     ELEMENT_TOMB_BRANCH,
     MOVING_LINE_RELATION_DEFINITIONS,
@@ -23,7 +24,7 @@ def row(branch, *, moving, hao=1, value=None):
         position=hao,
         value=value if value is not None else (9 if moving else 8),
         branch=branch,
-        stem="Giáp",
+        stem="Giáp" if BRANCH_INDEX[branch] % 2 == 0 else "Ất",
         element=BRANCH_ELEMENT[branch],
         six_relation="",
         role="",
@@ -171,6 +172,14 @@ class MovingLineClassificationTests(unittest.TestCase):
                 "Tý",
                 (),
             )
+        for original, changed in ((9, 7), (6, 8), (6, 9), (9, 6)):
+            with self.subTest(original=original, changed=changed), self.assertRaises(ValueError):
+                classify_moving_line_relation(
+                    row("Dần", moving=True, value=original),
+                    row("Mão", moving=False, value=changed),
+                    "Tý",
+                    (),
+                )
 
     def test_all_4096_possible_casts_produce_defined_labels(self):
         for lines in itertools.product((6, 7, 8, 9), repeat=6):

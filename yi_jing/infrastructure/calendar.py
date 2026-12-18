@@ -7,16 +7,16 @@ from yi_jing.infrastructure.sexagenary import get_ganzhi
 
 
 def ganzhi_details_for_timestamp(dt, *, day_boundary="zi"):
-    local_dt = dt if dt.tzinfo is not None else dt.astimezone()
-    offset = local_dt.utcoffset()
-    tz_offset = offset.total_seconds() / 3600 if offset is not None else 0.0
+    local_dt = dt if dt.utcoffset() is not None else dt.astimezone()
     return get_ganzhi(
         local_dt.year,
         local_dt.month,
         local_dt.day,
         local_dt.hour,
         local_dt.minute,
-        tz_offset=tz_offset,
+        second=local_dt.second,
+        microsecond=local_dt.microsecond,
+        tz_offset=local_dt.utcoffset().total_seconds() / 3600,
         day_boundary=day_boundary,
     )
 

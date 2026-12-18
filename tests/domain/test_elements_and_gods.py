@@ -1,5 +1,6 @@
 import unittest
 
+from yi_jing.domain.models import StemBranch
 from yi_jing.domain.reference_data import (
     BRANCH_ELEMENT,
     BRANCH_INDEX,
@@ -48,6 +49,28 @@ class StemBranchTests(unittest.TestCase):
         for day, branches in expected.items():
             with self.subTest(day=day):
                 self.assertEqual(void_branches(*day), branches)
+
+    def test_only_the_60_cyclic_pairs_have_void_branches(self):
+        void_pairs = (
+            ("Tuất", "Hợi"), ("Thân", "Dậu"), ("Ngọ", "Mùi"),
+            ("Thìn", "Tỵ"), ("Dần", "Mão"), ("Tý", "Sửu"),
+        )
+        valid = {
+            (STEMS[i % 10], BRANCHES[i % 12]): void_pairs[i // 10]
+            for i in range(60)
+        }
+        for stem in STEMS:
+            for branch in BRANCHES:
+                pair = (stem, branch)
+                with self.subTest(pair=pair):
+                    if pair in valid:
+                        self.assertEqual(str(StemBranch(*pair)), " ".join(pair))
+                        self.assertEqual(void_branches(*pair), valid[pair])
+                    else:
+                        with self.assertRaises(ValueError):
+                            StemBranch(*pair)
+                        with self.assertRaises(ValueError):
+                            void_branches(*pair)
 
 
 class ElementTests(unittest.TestCase):

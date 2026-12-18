@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from yi_jing.application.reading import ReadingBuilder
@@ -44,6 +45,27 @@ class ReadingBuilderTests(unittest.TestCase):
             [row.six_relation for row in reading.changed_rows],
             ["Phụ mẫu", "Quan quỷ", "Thê tài", "Phụ mẫu", "Tử tôn", "Huynh đệ"],
         )
+
+    def test_inconsistent_metadata_rows_or_moving_positions_are_rejected(self):
+        reading = ReadingBuilder().build(
+            Hexagram.from_values((9, 7, 8, 6, 7, 8)), self.calendar
+        )
+        for field, value in (
+            ("primary_metadata", reading.changed_metadata),
+            ("changed_metadata", reading.primary_metadata),
+            ("primary_rows", reading.primary_rows[::-1]),
+            ("changed_rows", reading.changed_rows[::-1]),
+            ("changed_rows", tuple(item.row for item in reading.primary_rows)),
+            ("moving_relations", reading.moving_relations[:1] * 2),
+        ):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                replace(reading, **{field: value})
+
+    def test_absent_relation_cannot_disappear_from_both_hidden_lists(self):
+        reading = ReadingBuilder().build(Hexagram.from_values((8, 8, 8, 8, 8, 7)), self.calendar)
+        self.assertEqual(reading.missing_relations, ("Huynh đệ",))
+        with self.assertRaises(ValueError):
+            replace(reading, missing_relations=(), hidden_spirits=())
 
 
 if __name__ == "__main__":

@@ -91,6 +91,11 @@ class IChingCliTests(unittest.TestCase):
             "yi-jing-20260822-233045+0700.json",
         )
 
+    def test_distinct_instants_in_the_same_second_have_distinct_export_paths(self):
+        before = datetime.fromisoformat("2026-02-04T03:02:07.928000+07:00")
+        after = before + timedelta(milliseconds=1)
+        self.assertNotEqual(json_export_filename(before), json_export_filename(after))
+
     def test_midnight_boundary_can_be_selected(self):
         timestamp = "2026-08-22 23:30:00+07:00"
         self.cli.run(
@@ -132,6 +137,17 @@ class IChingCliTests(unittest.TestCase):
         self.assertIn("Thời điểm không hợp lệ", error_output.getvalue())
         self.caster.cast.assert_not_called()
 
+    def test_ambiguous_or_lossy_timestamps_are_rejected(self):
+        for timestamp in (
+            "", "2026-02-04+07:00", "2026-02-04T03:02:00+07:60",
+            "2026-02-04T03:02:07.9283889+07:00",
+        ):
+            with self.subTest(timestamp=timestamp), patch("sys.stderr", new_callable=io.StringIO):
+                with self.assertRaises(SystemExit) as error:
+                    self.cli.run(["--time", timestamp], stream=io.StringIO())
+                self.assertEqual(error.exception.code, 2)
+        self.caster.cast.assert_not_called()
+
     def test_invalid_config_is_reported_before_casting(self):
         self.config_loader.load.side_effect = ValueError("Không đọc được file config")
         with (
@@ -141,6 +157,17 @@ class IChingCliTests(unittest.TestCase):
             self.cli.run([], stream=io.StringIO())
         self.assertEqual(error.exception.code, 2)
         self.assertIn("Không đọc được", error_output.getvalue())
+        self.caster.cast.assert_not_called()
+
+    def test_calendar_failure_is_reported_before_casting(self):
+        self.calendar_provider.for_timestamp.side_effect = ValueError("Lỗi lịch")
+        with (
+            patch("sys.stderr", new_callable=io.StringIO) as error_output,
+            self.assertRaises(SystemExit) as error,
+        ):
+            self.cli.run(["--time", "3200-01-01T12:00:00+07:00"])
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("Lỗi lịch", error_output.getvalue())
         self.caster.cast.assert_not_called()
 
 

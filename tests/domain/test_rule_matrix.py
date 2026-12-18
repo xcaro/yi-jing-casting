@@ -17,12 +17,12 @@ class CompleteTimeRuleMatrixTests(unittest.TestCase):
         for day_stem, day_branch in days:
             self.assertEqual(len(set(void_branches(day_stem, day_branch))), 2)
             for month_branch in BRANCHES:
-                for branch in BRANCHES:
+                for index, branch in enumerate(BRANCHES):
                     row = SixLineRow(
                         position=1,
                         value=7,
                         branch=branch,
-                        stem="Giáp",
+                        stem="Giáp" if index % 2 == 0 else "Ất",
                         element=BRANCH_ELEMENT[branch],
                         six_relation="",
                         role="",

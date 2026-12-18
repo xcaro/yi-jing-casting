@@ -418,6 +418,7 @@ def _branch_relations(primary: list[dict], changed: list[dict]) -> dict:
             for first, second in corresponding
         ),
         "changed_pairs_evaluated": False,
+        "count_hidden_moving": True,
     }
 
 
@@ -673,6 +674,7 @@ def _branch_relations_snapshot(relations) -> dict:
         "six_combine_hexagram": relations.six_combine_hexagram,
         "six_clash_hexagram": relations.six_clash_hexagram,
         "changed_pairs_evaluated": relations.changed_pairs_evaluated,
+        "count_hidden_moving": relations.count_hidden_moving,
     }
 
 

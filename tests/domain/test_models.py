@@ -25,6 +25,9 @@ class LineValueTests(unittest.TestCase):
             Line(1, 5)
         with self.assertRaisesRegex(ValueError, "1..6"):
             Line(0, 7)
+        for position in (True, 1.0, 1.5):
+            with self.subTest(position=position), self.assertRaises(ValueError):
+                Line(position, 7)
 
 
 class HexagramModelTests(unittest.TestCase):

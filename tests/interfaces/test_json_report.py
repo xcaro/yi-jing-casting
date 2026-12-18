@@ -6,6 +6,7 @@ from yi_jing.application.reading import ReadingBuilder
 from yi_jing.domain.config import REPORT_SECTION_KEYS
 from yi_jing.domain.models import CastLineResult, Hexagram, ReadingReport
 from yi_jing.domain.probability import casting_statistics
+from yi_jing.domain.rules import BranchRelationPolicy
 from yi_jing.infrastructure.calendar import SwissEphemerisCalendarProvider
 from yi_jing.interfaces.json_report import JsonReportRenderer, SCHEMA_VERSION
 
@@ -70,6 +71,20 @@ class JsonReportRendererTests(unittest.TestCase):
         self.assertEqual(document["facts"], {})
         self.assertEqual(document["rule_inferences"], {})
         self.assertEqual(set(document), {"schema_version", "facts", "rule_inferences"})
+
+    def test_hidden_movement_status_agrees_across_report_sections(self):
+        reading = ReadingBuilder().build(
+            Hexagram.from_values((6, 6, 7, 8, 6, 7)),
+            self.report.reading.calendar,
+            branch_policy=BranchRelationPolicy(count_hidden_moving=False),
+        )
+        data = json.loads(JsonReportRenderer().render(reading))["rule_inferences"]
+        relations = data["branch_relations"]
+        self.assertFalse(relations["count_hidden_moving"])
+        self.assertTrue(data["primary_line_time_statuses"][3]["status"]["hidden_moving"])
+        fire = next(h for h in relations["three_harmonies"] if h["element"] == "Hỏa")
+        self.assertFalse(fire["formed"])
+        self.assertTrue(next(m for m in fire["members"] if m["position"] == 4)["hidden_moving"])
 
     def test_every_enabled_section_maps_to_structured_data(self):
         all_disabled = {key: False for key in REPORT_SECTION_KEYS}

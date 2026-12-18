@@ -87,8 +87,9 @@ class TextReportRendererTests(unittest.TestCase):
         self.assertIn("GIEO HÀO — SƠ → THƯỢNG", text)
         self.assertIn("THỐNG KÊ PHÉP GIEO BA ĐỒNG XU", text)
         self.assertIn("P(6 — Lão âm) = 1/8", text)
-        self.assertIn("P(K=0) = 729/4096", text)
-        self.assertIn("P(K≥1) = 3367/4096", text)
+        self.assertIn("P(K=0) = 729/4096 (17.7978515625%)", text)
+        self.assertIn("P(K≥1) = 3367/4096 (82.2021484375%)", text)
+        self.assertIn("P(mỗi quẻ chủ) = 1/64 (1.5625%)", text)
         self.assertIn("chỉ phục vụ kiểm tra/audit", text)
 
     def test_report_prints_per_line_statuses_and_rules(self):
@@ -140,6 +141,15 @@ class TextReportRendererTests(unittest.TestCase):
         self.assertIn("Phục sinh Phi", section)
         self.assertIn("Trạng thái Phục:", section)
         self.assertIn("Trạng thái Phi :", section)
+
+    def test_three_harmony_counts_distinct_active_branches(self):
+        # Lines 1 and 6 both activate Mùi. Hợi and Mão are present but static.
+        report = self.render((6, 6, 8, 7, 7, 6))
+        wood = report.split("Mộc [quẻ chủ]", 1)[1].splitlines()[:2]
+        self.assertIn("Hào 1 Mùi", wood[0])
+        self.assertIn("Hào 6 Mùi", wood[0])
+        self.assertIn("chưa thành cục", wood[1])
+        self.assertIn("hai chi khác nhau", wood[1])
 
     def test_report_explains_when_no_hidden_spirit_is_needed(self):
         report = self.render((7, 7, 7, 7, 7, 7))
@@ -235,6 +245,10 @@ class TextReportRendererTests(unittest.TestCase):
     def test_all_report_sections_disabled_produces_no_output(self):
         sections = {key: False for key in REPORT_SECTION_KEYS}
         self.assertEqual(self.render((9, 7, 8, 6, 7, 8), sections), "")
+
+    def test_no_empty_facts_heading_for_a_reading_without_coin_history(self):
+        sections = {key: key == "casting" for key in REPORT_SECTION_KEYS}
+        self.assertEqual(TextReportRenderer().render(self.reading, sections), "")
 
     def test_primary_line_time_statuses_can_be_hidden_without_hiding_table(self):
         report = self.render(

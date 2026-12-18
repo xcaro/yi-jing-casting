@@ -5,6 +5,7 @@ from yi_jing.domain.reference_data import (
     BRANCH_CLASH,
     BRANCH_COMBINE,
     BRANCH_ELEMENT,
+    BRANCH_INDEX,
     ELEMENT_CONTROLS,
     ELEMENT_GENERATES,
     SEASONAL_STATE_RULES,
@@ -25,7 +26,7 @@ def line(branch, *, moving=False):
         position=1,
         value=9 if moving else 7,
         branch=branch,
-        stem="Giáp",
+        stem="Giáp" if BRANCH_INDEX[branch] % 2 == 0 else "Ất",
         element=BRANCH_ELEMENT[branch],
         six_relation="",
         role="",
@@ -155,6 +156,21 @@ class PerLineStatusTests(unittest.TestCase):
         self.assertIs(resolve_day_clash_policy(custom), custom)
         with self.assertRaisesRegex(ValueError, "day_clash_policy"):
             resolve_day_clash_policy("unknown")
+
+    def test_custom_policy_rejects_ambiguous_options(self):
+        for options in (
+            {"classify": "false"}, {"day_support_counts": 1},
+            {"strong_seasonal_states": "Vượng"},
+            {"strong_seasonal_states": ("Unknown",)},
+        ):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                DayClashPolicy(**options)
+
+    def test_line_element_must_match_its_branch(self):
+        with self.assertRaisesRegex(ValueError, "ngũ hành"):
+            SixLineRow(1, 7, "Tý", "Giáp", "Hỏa", "", "", "")
+        with self.assertRaisesRegex(ValueError, "Can Chi"):
+            SixLineRow(1, 7, "Sửu", "Giáp", "Thổ", "", "", "")
 
 if __name__ == "__main__":
     unittest.main()
